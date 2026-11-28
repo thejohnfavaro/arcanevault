@@ -295,17 +295,6 @@ public sealed class NativeDeckPlaytestWindow : Window
         return new DataTemplate { VisualTree = row };
     }
 
-    private static IEnumerable<T> FindDescendants<T>(DependencyObject parent)
-        where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match) yield return match;
-            foreach (var descendant in FindDescendants<T>(child)) yield return descendant;
-        }
-    }
-
     private void AddZone(Grid layout, NativeDeckPlaytest.Zone zone, int row, int col)
     {
         var panel = new DockPanel { Margin = new Thickness(4), AllowDrop = true };
@@ -340,15 +329,6 @@ public sealed class NativeDeckPlaytestWindow : Window
         panel.Drop += (_, e) => DropCard(e, zone);
         list.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(list);
         list.PreviewMouseMove += (_, e) => StartCardDrag(list, e, zone);
-        list.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
-        {
-            if (sender is ListBox host)
-                host.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    foreach (var tile in FindDescendants<Image>(host))
-                        LoadCardArtwork(tile, new RoutedEventArgs());
-                }));
-        }));
         list.SelectionChanged += (_, _) =>
         {
             if (refreshing || list.SelectedItem is not NativeDeckPlaytest.Card card)
@@ -429,11 +409,5 @@ public sealed class NativeDeckPlaytestWindow : Window
                 ")\\n\\nDrop cards here to place them on top.\\n\\n" +
                 "Use Draw, Next turn, or Shuffle library.";
         message.Text = status;
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            foreach (var list in lists.Values)
-                foreach (var image in FindDescendants<Image>(list))
-                    if (image.Source is null) LoadCardArtwork(image, new RoutedEventArgs());
-        }));
     }
 }
