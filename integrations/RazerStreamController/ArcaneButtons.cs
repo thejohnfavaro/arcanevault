@@ -12,6 +12,13 @@ public sealed class ArcaneButtons : PluginDynamicCommand
         this.AddParameter("sync", "Sync Status", "Arcane Vault");
         this.AddParameter("recent", "Recent Match", "Arcane Vault");
         this.AddParameter("open", "Open Arcane Vault", "Arcane Vault");
+        this.AddParameter("limited", "Limited Rank", "Arcane Vault");
+        this.AddParameter("season", "Rank Reset", "Arcane Vault");
+        this.AddParameter("setoverall", "Physical Set Progress", "Arcane Vault");
+        this.AddParameter("setselected", "Selected Set Progress", "Arcane Vault");
+        this.AddParameter("setprevious", "Previous Set", "Arcane Vault");
+        this.AddParameter("setnext", "Next Set", "Arcane Vault");
+        this.AddParameter("form", "Recent 10 Matches", "Arcane Vault");
         this.AddParameter("rank", "Arena Constructed Rank", "Arcane Vault");
         this.AddParameter("value", "Collection Value", "Arcane Vault");
         this.AddParameter("previous", "Previous Deck", "Arcane Vault");
@@ -39,8 +46,19 @@ public sealed class ArcaneButtons : PluginDynamicCommand
 
     private void RefreshLabels()
     {
-        foreach (var action in new[] { "deck", "current", "sync", "recent", "open", "rank", "value", "previous", "next", "refresh" })
+        foreach (var action in new[] { "deck", "current", "sync", "recent", "open", "rank",
+            "limited", "season", "setoverall", "setselected", "setprevious", "setnext",
+            "form", "value", "previous", "next", "refresh" })
             this.ActionImageChanged(action);
+    }
+
+    private static string RecentForm(ArcaneSnapshot.Deck? deck)
+    {
+        if (deck?.RecentResults is not { Count: > 0 } results)
+            return "Last 10: —";
+        int wins = results.Take(10).Count(x => x == "win");
+        int losses = results.Take(10).Count(x => x == "loss");
+        return "Last 10 " + wins + "W/" + losses + "L";
     }
 
     protected override string GetCommandDisplayName(string actionParameter, PluginImageSize imageSize)
@@ -58,6 +76,18 @@ public sealed class ArcaneButtons : PluginDynamicCommand
             "recent" => "Recent " + state.RecentMatch,
             "open" => "Open Arcane Vault",
             "rank" => "Rank " + state.Rank,
+            "limited" => "Limited " + state.LimitedRank,
+            "season" => state.SeasonEnd is { } ending
+                ? "Reset " + Math.Max(0, (int)Math.Ceiling((ending - DateTimeOffset.UtcNow).TotalDays)) + "d"
+                : "Reset —",
+            "setoverall" => state.SetsTotal > 0
+                ? "Sets " + state.SetsOwned + "/" + state.SetsTotal : "Sets —",
+            "setselected" => ArcaneSnapshot.SelectedSet(state) is { } chosen
+                ? chosen.Code.ToUpperInvariant() + " " + chosen.Owned + "/" + chosen.Total
+                : "Choose Set",
+            "setprevious" => "◀ Set",
+            "setnext" => "Set ▶",
+            "form" => RecentForm(ArcaneSnapshot.Selected(state)),
             "value" => "Value " + state.Value,
             "previous" => "◀ Deck",
             "next" => "Deck ▶",
@@ -76,6 +106,8 @@ public sealed class ArcaneButtons : PluginDynamicCommand
                 case "next": ArcaneSnapshot.Move(1); break;
                 case "refresh": ArcaneSnapshot.RequestRefresh(); break;
                 case "open": ArcaneSnapshot.OpenApplication(); break;
+                case "setprevious": ArcaneSnapshot.MoveSet(-1); break;
+                case "setnext": ArcaneSnapshot.MoveSet(1); break;
             }
             RefreshLabels();
         }
