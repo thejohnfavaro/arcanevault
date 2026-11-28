@@ -87,7 +87,21 @@ internal static class NativeVisualShellChecks
              aiReviewCode.Contains("CommanderBracketAssessment.Evaluate(") &&
              !aiReviewCode.Contains("Commander Brackets apply to tabletop Commander, not Arena Brawl."),
              "Arena decks must support read-only paper bracket estimation without conversion.");
+        var inspectorUi = File.ReadAllText(Path.Combine(dir, "NativeDeckPlaytestInspectorWindow.cs"));
+        Must(inspectorUi.Contains("CollectionCatalogReview.ReadDetails(") &&
+             inspectorUi.Contains("NativeCardArtwork.IsTrustedArtworkUrl(") &&
+             inspectorUi.Contains("NativeCardArtwork.LoadAsync(") &&
+             inspectorUi.Contains("OracleText") &&
+             inspectorUi.Contains("lifetime.Cancel()") &&
+             !inspectorUi.Contains("NativeWorkspaceSafety.SaveDeck("),
+             "Playtest inspector must load verified read-only card details and cancel artwork.");
         var playtestUi = File.ReadAllText(Path.Combine(dir, "NativeDeckPlaytestWindow.cs"));
+        Must(playtestUi.Contains("InspectSelected") &&
+             playtestUi.Contains("ContextAction(\"Inspect card\"") &&
+             playtestUi.Contains("Grid.SetColumnSpan(border, columns)") &&
+             playtestUi.Contains("Grid.SetColumnSpan(info, 3)") &&
+             playtestUi.Contains("NativeDeckPlaytest.Zone.Battlefield, 0, 1, 2"),
+             "Playtest must expose full inspection and a wider battlefield layout.");
         foreach (var required in new[] {
             "DropCard(", "StartCardDrag(", "AcceptCardDrag",
             "CardTileTemplate()", "NativeCardArtwork.LoadAsync(",
