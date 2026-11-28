@@ -8,6 +8,10 @@ public sealed class ArcaneButtons : PluginDynamicCommand
     public ArcaneButtons() : base()
     {
         this.AddParameter("deck", "Selected Deck W/L", "Arcane Vault");
+        this.AddParameter("current", "Current Deck", "Arcane Vault");
+        this.AddParameter("sync", "Sync Status", "Arcane Vault");
+        this.AddParameter("recent", "Recent Match", "Arcane Vault");
+        this.AddParameter("open", "Open Arcane Vault", "Arcane Vault");
         this.AddParameter("rank", "Arena Constructed Rank", "Arcane Vault");
         this.AddParameter("value", "Collection Value", "Arcane Vault");
         this.AddParameter("previous", "Previous Deck", "Arcane Vault");
@@ -35,7 +39,7 @@ public sealed class ArcaneButtons : PluginDynamicCommand
 
     private void RefreshLabels()
     {
-        foreach (var action in new[] { "deck", "rank", "value", "previous", "next", "refresh" })
+        foreach (var action in new[] { "deck", "current", "sync", "recent", "open", "rank", "value", "previous", "next", "refresh" })
             this.ActionImageChanged(action);
     }
 
@@ -47,6 +51,12 @@ public sealed class ArcaneButtons : PluginDynamicCommand
         {
             "deck" => deck is null ? "Deck: —" :
                 deck.Name + " " + deck.Wins + "W/" + deck.Losses + "L",
+            "current" => ArcaneSnapshot.Current(state) is { } current
+                ? "Now: " + current.Name + " " + current.Wins + "W/" + current.Losses + "L"
+                : "Current Deck: —",
+            "sync" => "Sync " + state.SyncStatus,
+            "recent" => "Recent " + state.RecentMatch,
+            "open" => "Open Arcane Vault",
             "rank" => "Rank " + state.Rank,
             "value" => "Value " + state.Value,
             "previous" => "◀ Deck",
@@ -65,6 +75,7 @@ public sealed class ArcaneButtons : PluginDynamicCommand
                 case "previous": ArcaneSnapshot.Move(-1); break;
                 case "next": ArcaneSnapshot.Move(1); break;
                 case "refresh": ArcaneSnapshot.RequestRefresh(); break;
+                case "open": ArcaneSnapshot.OpenApplication(); break;
             }
             RefreshLabels();
         }
