@@ -11,7 +11,7 @@ public partial class NativeDeckEditorWindow
         try
         {
             var playtest = new NativeDeckPlaytestWindow(
-                DeckNameBox.Text, MainboardBox.Text, CommanderBox.Text, FormatBox.Text)
+                DeckNameBox.Text, MainboardBox.Text, CommanderBox.Text, FormatBox.Text, catalogPath)
             {
                 Owner = this,
                 ShowInTaskbar = true
