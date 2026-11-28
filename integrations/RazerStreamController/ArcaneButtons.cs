@@ -96,6 +96,16 @@ public sealed class ArcaneButtons : PluginDynamicCommand
         };
     }
 
+    // Each action is an independent, assignable dashboard tile.
+    // Logi's host renders this on the touch key; no browser or external server.
+    protected override BitmapImage GetCommandImage(string actionParameter,
+        PluginImageSize imageSize)
+    {
+        using var canvas = new BitmapBuilder(imageSize);
+        canvas.DrawText(GetCommandDisplayName(actionParameter, imageSize));
+        return canvas.ToImage();
+    }
+
     protected override void RunCommand(string actionParameter)
     {
         try
