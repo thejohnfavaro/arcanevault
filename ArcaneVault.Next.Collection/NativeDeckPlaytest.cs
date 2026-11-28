@@ -6,7 +6,7 @@ namespace ArcaneVault.Next.Collection;
 /// Temporary, offline goldfish session based on the current deck draft.
 /// Card movement is manual: there is no rules engine or disk persistence.
 /// </summary>
-public sealed class NativeDeckPlaytest
+public sealed partial class NativeDeckPlaytest
 {
     public enum Zone { Library, Hand, Battlefield, Graveyard, Exile, Command }
     public sealed record Card(int Id, string Name, bool Tapped = false,
@@ -19,7 +19,8 @@ public sealed class NativeDeckPlaytest
             (PlusOneCounters > 0 ? $"  (+1/+1 ×{PlusOneCounters})" : "");
     }
     private sealed record Snapshot(Dictionary<Zone, List<Card>> Zones,
-        int Turn, int Mulligans, int BottomRemaining, int NextTokenId, int Life);
+        int Turn, int Mulligans, int BottomRemaining, int NextTokenId, int Life,
+        List<OpeningSample> Openings, List<PlayEvent> Events);
     private readonly Dictionary<Zone, List<Card>> zones = Enum.GetValues<Zone>()
         .ToDictionary(z => z, _ => new List<Card>());
     private readonly List<Card> original = [];
@@ -95,7 +96,8 @@ public sealed class NativeDeckPlaytest
 
     private Snapshot Capture() => new(
         zones.ToDictionary(k => k.Key, k => new List<Card>(k.Value)), Turn,
-        Mulligans, BottomRemaining, nextTokenId, Life);
+        Mulligans, BottomRemaining, nextTokenId, Life,
+        new List<OpeningSample>(openings), new List<PlayEvent>(events));
     private void SaveUndo()
     {
         undo.Push(Capture());
@@ -120,6 +122,8 @@ public sealed class NativeDeckPlaytest
         BottomRemaining = snapshot.BottomRemaining;
         nextTokenId = snapshot.NextTokenId;
         Life = snapshot.Life;
+        openings.Clear(); openings.AddRange(snapshot.Openings);
+        events.Clear(); events.AddRange(snapshot.Events);
         return true;
     }
     private void Shuffle()
@@ -133,6 +137,8 @@ public sealed class NativeDeckPlaytest
     }
     public void NewGame()
     {
+        ArchiveCurrentGame();
+        openings.Clear(); events.Clear();
         foreach (var pile in zones.Values) pile.Clear();
         foreach (var card in original)
         {
@@ -149,6 +155,7 @@ public sealed class NativeDeckPlaytest
         nextTokenId = original.Count;
         undo.Clear();
         DrawInternal(7);
+        TrackOpening();
     }
 
     private readonly bool isCommander = false;
@@ -177,7 +184,7 @@ public sealed class NativeDeckPlaytest
         RequireReady();
         if (count < 1 || count > 20) throw new ArgumentOutOfRangeException(nameof(count));
         SaveUndo();
-        return DrawInternal(count);
+        return DrawTracked(count);
     }
     public void ShuffleLibrary()
     {
@@ -198,6 +205,7 @@ public sealed class NativeDeckPlaytest
         Mulligans++;
         BottomRemaining = Mulligans;
         DrawInternal(7);
+        TrackOpening();
     }
     public void Bottom(int id)
     {
@@ -219,6 +227,9 @@ public sealed class NativeDeckPlaytest
             throw new InvalidOperationException("Select a card first.");
         SaveUndo();
         zones[from].Remove(card);
+        // A land play is counted only when moved from hand to battlefield.
+        if (!card.IsToken && from == Zone.Hand && to == Zone.Battlefield)
+            events.Add(new PlayEvent(Turn, "played", card.Name));
         // Tokens cease to exist when they leave the battlefield.
         if (!card.IsToken || to == Zone.Battlefield)
             zones[to].Add(card with { Tapped = false,
@@ -293,7 +304,7 @@ public sealed class NativeDeckPlaytest
         var pile = zones[Zone.Battlefield];
         for (int i = 0; i < pile.Count; i++)
             pile[i] = pile[i] with { Tapped = false };
-        return DrawInternal(1);
+        return DrawTracked(1);
     }
     public bool HasConsistentCards()
     {
