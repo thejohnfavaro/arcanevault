@@ -87,6 +87,15 @@ internal static class NativeVisualShellChecks
              aiReviewCode.Contains("CommanderBracketAssessment.Evaluate(") &&
              !aiReviewCode.Contains("Commander Brackets apply to tabletop Commander, not Arena Brawl."),
              "Arena decks must support read-only paper bracket estimation without conversion.");
+        var playtestUi = File.ReadAllText(Path.Combine(dir, "NativeDeckPlaytestWindow.cs"));
+        foreach (var required in new[] {
+            "DropCard(", "StartCardDrag(", "AcceptCardDrag",
+            "CardTileTemplate()", "NativeCardArtwork.LoadAsync(",
+            "NativeCardArtwork.IsTrustedArtworkUrl(", "artLifetime.Cancel()",
+            "NativeDeckPlaytest.Zone.Library", "LoadCardArtwork("
+        })
+            Must(playtestUi.Contains(required),
+                "Playtest tabletop must keep drag-and-drop, a visible library, and bounded official artwork: " + required);
         string savedEditor = File.ReadAllText(Path.Combine(dir, "NativeDeckEditorWindow.xaml"));
         string savedEditorCode = File.ReadAllText(Path.Combine(dir, "NativeDeckEditorWindow.xaml.cs"));
         string draftEditorPreviewCode = File.ReadAllText(Path.Combine(dir, "NativeDeckEditorView.xaml.cs"));
