@@ -1,0 +1,109 @@
+name: Arcane Vault Standard Loupedeck Dashboard
+
+on:
+  pull_request:
+    paths:
+      - 'integrations/LoupedeckDashboard/**'
+      - '.github/workflows/loupedeck-dashboard.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'integrations/LoupedeckDashboard/**'
+      - '.github/workflows/loupedeck-dashboard.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build standalone dashboard
+        shell: pwsh
+        run: |
+          dotnet build integrations/LoupedeckDashboard/ArcaneVaultDashboard.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Plugin build failed' }
+      - name: Install Logitech packaging tool
+        shell: pwsh
+        run: |
+          dotnet tool install -g LogiPluginTool --version 6.4.2.3599
+          if ($LASTEXITCODE -ne 0) { throw 'Tool installation failed' }
+      - name: Stage standard Loupedeck plugin
+        shell: pwsh
+        run: |
+          $root = 'integrations/LoupedeckDashboard'
+          $stage = "$root/plugin-stage"
+          New-Item -ItemType Directory -Force -Path "$stage/metadata", "$stage/bin" | Out-Null
+          Copy-Item "$root/package/metadata/LoupedeckPackage.yaml" "$stage/metadata/LoupedeckPackage.yaml"
+          Get-ChildItem "$root/bin/Release" -File | Copy-Item -Destination "$stage/bin"
+          if (-not (Test-Path "$stage/bin/ArcaneVaultDashboardPlugin.dll")) { throw 'Plugin DLL not found' }
+          Add-Type -AssemblyName System.Drawing
+          $src = [System.Drawing.Image]::FromFile((Resolve-Path 'ArcaneVault.Next.Desktop/Assets/ArcaneVaultIcon.png'))
+          $bmp = New-Object System.Drawing.Bitmap(256, 256)
+          $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+          try {
+            $graphics.Clear([System.Drawing.Color]::Transparent)
+            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $scale = [Math]::Min(192.0 / $src.Width, 192.0 / $src.Height)
+            $w = [int]($src.Width * $scale); $h = [int]($src.Height * $scale)
+            $graphics.DrawImage($src, [int]((256-$w)/2), [int]((256-$h)/2), $w, $h)
+            $bmp.Save("$stage/metadata/Icon256x256.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          } finally { $graphics.Dispose(); $bmp.Dispose(); $src.Dispose() }
+      - name: Package and verify .lplug4
+        shell: pwsh
+        run: |
+          $root = 'integrations/LoupedeckDashboard'
+          $file = "$root/ArcaneVaultDashboard_1_0_0.lplug4"
+          logiplugintool pack "$root/plugin-stage" $file
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
+          logiplugintool verify $file
+          if ($LASTEXITCODE -ne 0) { throw 'SDK package verification failed' }
+          (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content "$file.sha256"
+      - name: Validate standalone manifest and actions
+        shell: pwsh
+        run: |
+          $root = 'integrations/LoupedeckDashboard'
+          $metadata = Get-Content -Raw "$root/package/metadata/LoupedeckPackage.yaml"
+          if ($metadata -notmatch 'name: ArcaneVaultDashboard' -or
+              $metadata -notmatch 'minimumLoupedeckVersion: 6.4') { throw 'Manifest mismatch' }
+          $project = Get-Content -Raw "$root/ArcaneVaultDashboard.csproj"
+          if ($project -notmatch '<TargetFramework>net10.0</TargetFramework>') { throw 'Incorrect runtime' }
+          $buttons = Get-Content -Raw "$root/ArcaneButtons.cs"
+          foreach ($action in @('deck','current','rank','limited','season','setoverall',
+            'setselected','recent','form','sync','value','open','refresh',
+            'previous','next','setprevious','setnext')) {
+            if ($buttons -notmatch [regex]::Escape('AddParameter("' + $action + '"')) {
+              throw "Missing action: $action"
+            }
+          }
+      - name: Publish validated installable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArcaneVaultDashboard-v1.0.0-verified
+          path: |
+            integrations/LoupedeckDashboard/ArcaneVaultDashboard_1_0_0.lplug4
+            integrations/LoupedeckDashboard/ArcaneVaultDashboard_1_0_0.lplug4.sha256
+          retention-days: 30
+          if-no-files-found: error
+      - name: Publish numbered Loupedeck dashboard release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'loupedeck-dashboard-v1.0.0'
+          $asset = 'integrations/LoupedeckDashboard/ArcaneVaultDashboard_1_0_0.lplug4'
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'Numbered release already present.'
+            exit 0
+          }
+          gh release create $tag $asset "$asset.sha256" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title 'Arcane Vault Loupedeck Dashboard v1.0.0' --notes-file integrations/LoupedeckDashboard/RELEASE-v1.0.0.md
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
