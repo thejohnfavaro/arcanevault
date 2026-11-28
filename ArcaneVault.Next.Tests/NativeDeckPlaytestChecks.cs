@@ -145,7 +145,7 @@ internal static class NativeDeckPlaytestChecks
         Must(invalidLife, "Unbounded life adjustments must be rejected.");
 
         bool IsTestLand(string name) => name.Contains("Island", StringComparison.OrdinalIgnoreCase);
-        var analytics = new NativeDeckPlaytest("12 Island\\n12 Opt", null, "Arena Standard", 17);
+        var analytics = new NativeDeckPlaytest("12 Island\n12 Opt", null, "Arena Standard", 17);
         var initial = analytics.Analyze(IsTestLand);
         Must(initial.Games == 1 && initial.OpeningHands == 1 &&
              initial.CurrentTurn == 1 && initial.Turns.Count == 1 &&
