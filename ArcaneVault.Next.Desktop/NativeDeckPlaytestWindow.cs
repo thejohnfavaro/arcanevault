@@ -1,6 +1,7 @@
 using ArcaneVault.Next.Collection;
 using ArcaneVault.Next.Domain;
 using System.Windows.Data;
+using System.Globalization;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.IO;
@@ -22,6 +23,8 @@ public sealed class NativeDeckPlaytestWindow : Window
     private readonly Dictionary<NativeDeckPlaytest.Zone, TextBlock> headings = [];
     private readonly TextBlock summary = new();
     private ListBox? landList;
+    private bool groupTokens = true;
+    private double cardWidth = 96;
     private readonly Dictionary<string,bool> landTypes = new(StringComparer.OrdinalIgnoreCase);
     private readonly TextBox tokenName = new() { Text = "Creature Token", Width = 135, Height = 30, Margin = new Thickness(0, 0, 7, 5) };
     private readonly ComboBox tokenCount = new() { Width = 56, Height = 30, Margin = new Thickness(0, 0, 7, 5) };
@@ -100,6 +103,35 @@ public sealed class NativeDeckPlaytestWindow : Window
             Execute(() => session.NextTurn(), "Next turn · untapped and drew"));
         AddButton(commands, "Shuffle library", () =>
             Execute(() => session.ShuffleLibrary(), "Library shuffled"));
+        var sizeLabel = new TextBlock
+        {
+            Text = "Card size", Foreground = Brushes.LightGray,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(7, 0, 6, 5)
+        };
+        commands.Children.Add(sizeLabel);
+        var sizeSelect = new ComboBox
+        {
+            Width = 98, Height = 31, Margin = new Thickness(0, 0, 8, 5),
+            ItemsSource = new[] { "Small", "Medium", "Large" }, SelectedIndex = 1
+        };
+        sizeSelect.SelectionChanged += (_, _) =>
+        {
+            cardWidth = sizeSelect.SelectedIndex switch { 0 => 64, 2 => 128, _ => 96 };
+            foreach (var list in lists.Values) list.ItemTemplate = CardTileTemplate();
+            if (landList is not null) landList.ItemTemplate = CardTileTemplate();
+            Refresh("Card size updated");
+        };
+        commands.Children.Add(sizeSelect);
+        var tokenGrouping = new CheckBox
+        {
+            Content = "Group identical tokens", IsChecked = true,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White,
+            Margin = new Thickness(0, 0, 10, 5)
+        };
+        tokenGrouping.Checked += (_, _) => { groupTokens = true; Refresh("Tokens grouped"); };
+        tokenGrouping.Unchecked += (_, _) => { groupTokens = false; Refresh("Tokens expanded"); };
+        commands.Children.Add(tokenGrouping);
         AddButton(commands, "Undo", () =>
         {
             if (session.Undo())
@@ -263,7 +295,7 @@ public sealed class NativeDeckPlaytestWindow : Window
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.DecodePixelWidth = 96;
+                    bitmap.DecodePixelWidth = 180;
                     bitmap.StreamSource = stream;
                     bitmap.EndInit();
                     bitmap.Freeze();
@@ -301,21 +333,47 @@ public sealed class NativeDeckPlaytestWindow : Window
             DragDropEffects.Move);
     }
 
+    private sealed class TappedTiltConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+            new RotateTransform(value is true ? 13 : 0);
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class TappedOpacityConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+            value is true ? 0.64 : 1.0;
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
+    }
+
     private DataTemplate CardTileTemplate()
     {
         var row = new FrameworkElementFactory(typeof(StackPanel));
         row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
         var image = new FrameworkElementFactory(typeof(Image));
-        image.SetValue(FrameworkElement.WidthProperty, 96.0);
-        image.SetValue(FrameworkElement.HeightProperty, 132.0);
+        image.SetValue(FrameworkElement.WidthProperty, cardWidth);
+        image.SetValue(FrameworkElement.HeightProperty, cardWidth * 1.375);
+        image.SetValue(FrameworkElement.RenderTransformOriginProperty, new Point(0.5, 0.5));
+        image.SetBinding(UIElement.RenderTransformProperty,
+            new Binding(nameof(NativeDeckPlaytest.Card.Tapped))
+            { Converter = new TappedTiltConverter() });
+        image.SetBinding(UIElement.OpacityProperty,
+            new Binding(nameof(NativeDeckPlaytest.Card.Tapped))
+            { Converter = new TappedOpacityConverter() });
         image.SetValue(Image.StretchProperty, Stretch.Uniform);
         image.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 8, 0));
         image.AddHandler(FrameworkElement.LoadedEvent,
             new RoutedEventHandler(LoadCardArtwork));
         row.AppendChild(image);
+        // Keep large names constrained so crowded boards remain readable.
+        row.SetValue(FrameworkElement.MaxWidthProperty, cardWidth + 112);
         var name = new FrameworkElementFactory(typeof(TextBlock));
         name.SetBinding(TextBlock.TextProperty, new Binding(nameof(NativeDeckPlaytest.Card.Display)));
         name.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        name.SetValue(FrameworkElement.MaxWidthProperty, 106.0);
         name.SetValue(TextBlock.ForegroundProperty, Brushes.White);
         name.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         row.AppendChild(name);
@@ -457,7 +515,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             var spells = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
             Grid.SetRow(spells, 0);
             lanes.Children.Add(spells);
-            var spellsLabel = new TextBlock { Text = "Permanents & tokens", Foreground = Brushes.LightGray };
+            var spellsLabel = new TextBlock { Text = "Permanents & tokens · grouped tiles act on one token", Foreground = Brushes.LightGray };
             DockPanel.SetDock(spellsLabel, Dock.Top);
             spells.Children.Add(spellsLabel);
             spells.Children.Add(main);
@@ -555,7 +613,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             {
                 pair.Value.ItemsSource = null;
                 pair.Value.ItemsSource = pair.Key == NativeDeckPlaytest.Zone.Battlefield
-                    ? session.Cards(pair.Key).Where(c => !IsLand(c)).ToArray()
+                    ? session.VisibleBattlefield(groupTokens).Where(c => !IsLand(c)).ToArray()
                     : session.Cards(pair.Key).ToArray();
                 pair.Value.SelectedItem = session.Cards(pair.Key)
                     .FirstOrDefault(c => c.Id == selectedId && pair.Key == selectedZone);
@@ -564,7 +622,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             if (landList is not null)
             {
                 landList.ItemsSource = null;
-                landList.ItemsSource = session.Cards(NativeDeckPlaytest.Zone.Battlefield)
+                landList.ItemsSource = session.VisibleBattlefield(groupTokens)
                     .Where(IsLand).ToArray();
                 landList.SelectedItem = session.Cards(NativeDeckPlaytest.Zone.Battlefield)
                     .FirstOrDefault(c => c.Id == selectedId && selectedZone ==
