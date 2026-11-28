@@ -53,10 +53,10 @@ public sealed class NativeDeckPlaytestWindow : Window
         Closed += (_, _) => artLifetime.Cancel();
         session = new NativeDeckPlaytest(mainboard, commander, format);
         Title = "Playtest — " + (string.IsNullOrWhiteSpace(deckName) ? "Draft" : deckName);
-        Width = 1120;
-        Height = 760;
-        MinWidth = 880;
-        MinHeight = 560;
+        Width = 1360;
+        Height = 820;
+        MinWidth = 980;
+        MinHeight = 620;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = BackgroundBrush;
         Foreground = Brushes.White;
@@ -73,7 +73,7 @@ public sealed class NativeDeckPlaytestWindow : Window
         });
         header.Children.Add(new TextBlock
         {
-            Text = "Drag cards between zones, draw from the library, or use the controls below.",
+            Text = "Drag cards between zones. Inspect a card from its right-click menu.",
             Foreground = Brushes.LightGray, Margin = new Thickness(0, 3, 0, 12)
         });
         var commands = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -149,6 +149,7 @@ public sealed class NativeDeckPlaytestWindow : Window
         AddButton(moves, "-1/-1", () => ChangeSelectedCounters(-1));
         AddButton(moves, "Move left", () => ReorderSelected(-1));
         AddButton(moves, "Move right", () => ReorderSelected(1));
+        AddButton(moves, "Inspect card", InspectSelected);
         AddButton(moves, "Tap / untap", () =>
             Execute(() =>
             {
@@ -161,28 +162,31 @@ public sealed class NativeDeckPlaytestWindow : Window
         message.Margin = new Thickness(0, 8, 0, 0);
         footer.Children.Add(message);
 
+        // Give the two battlefield lanes most of the available tabletop width.
         var zonesGrid = new Grid();
         for (int col = 0; col < 3; col++)
             zonesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int row = 0; row < 2; row++)
-            zonesGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        zonesGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
+        zonesGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+        zonesGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(82) });
         root.Children.Add(zonesGrid);
         AddZone(zonesGrid, NativeDeckPlaytest.Zone.Hand, 0, 0);
-        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Battlefield, 0, 1);
-        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Command, 0, 2);
-        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Graveyard, 1, 0);
-        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Exile, 1, 1);
+        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Battlefield, 0, 1, 2);
+        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Command, 1, 0);
+        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Graveyard, 1, 1);
+        AddZone(zonesGrid, NativeDeckPlaytest.Zone.Exile, 1, 2);
         var info = new Border
         {
             AllowDrop = true,
             Margin = new Thickness(4), Padding = new Thickness(16),
             Background = PanelBrush, CornerRadius = new CornerRadius(8)
         };
-        Grid.SetRow(info, 1); Grid.SetColumn(info, 2);
+        Grid.SetRow(info, 2); Grid.SetColumn(info, 0);
+        Grid.SetColumnSpan(info, 3);
         zonesGrid.Children.Add(info);
         info.Child = new TextBlock
         {
-            Text = "Library\n\nDrag a card here to put it on top.\n\nClick Draw or Next turn to take the top card.\n\nMulligans require putting cards on the bottom.\n\nThis is a manual tabletop sandbox.",
+            Text = "Library · Drag cards here to put them on top. Use Draw, Next turn, or Shuffle.",
             TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray,
             FontSize = 13
         };
@@ -341,7 +345,7 @@ public sealed class NativeDeckPlaytestWindow : Window
         return land;
     }
 
-    private void AddZone(Grid layout, NativeDeckPlaytest.Zone zone, int row, int col)
+    private void AddZone(Grid layout, NativeDeckPlaytest.Zone zone, int row, int col, int columns = 1)
     {
         var panel = new DockPanel { Margin = new Thickness(4), AllowDrop = true };
         var border = new Border
@@ -351,6 +355,7 @@ public sealed class NativeDeckPlaytestWindow : Window
         };
         Grid.SetRow(border, row);
         Grid.SetColumn(border, col);
+        Grid.SetColumnSpan(border, columns);
         layout.Children.Add(border);
         var heading = new TextBlock
         {
@@ -403,6 +408,7 @@ public sealed class NativeDeckPlaytestWindow : Window
                 ContextAction("Move left", c => session.ReorderBattlefield(c.Id, -1));
                 ContextAction("Move right", c => session.ReorderBattlefield(c.Id, 1));
             }
+            ContextAction("Inspect card", InspectCard);
             ContextAction("Move to hand", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Hand));
             ContextAction("Move to battlefield", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Battlefield));
             ContextAction("Move to graveyard", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Graveyard));
@@ -495,6 +501,22 @@ public sealed class NativeDeckPlaytestWindow : Window
         }
     }
 
+    private void InspectSelected()
+    {
+        var card = selectedZone is null ? null : session.Cards(selectedZone.Value)
+            .FirstOrDefault(c => c.Id == selectedId);
+        if (card is null) { Refresh("Select a card to inspect."); return; }
+        InspectCard(card);
+    }
+
+    private void InspectCard(NativeDeckPlaytest.Card card)
+    {
+        new NativeDeckPlaytestInspectorWindow(card, catalogPath, arenaArtwork)
+        {
+            Owner = this
+        }.Show();
+    }
+
     private void ChangeLife(int delta) =>
         Execute(() => session.ChangeLife(delta), "Life updated");
 
@@ -556,8 +578,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             (session.BottomRemaining > 0 ? $"   ·   Bottom {session.BottomRemaining} more" : "");
         if (libraryText is not null)
             libraryText.Text = "Library (" + session.Count(NativeDeckPlaytest.Zone.Library) +
-                ")\\n\\nDrop cards here to place them on top.\\n\\n" +
-                "Use Draw, Next turn, or Shuffle library.";
+                ") · Drop cards to put them on top · Draw / Shuffle";
         message.Text = status;
     }
 }
