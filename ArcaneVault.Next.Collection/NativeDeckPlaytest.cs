@@ -12,7 +12,10 @@ public sealed class NativeDeckPlaytest
     public sealed record Card(int Id, string Name, bool Tapped = false,
         bool IsToken = false, int PlusOneCounters = 0)
     {
-        public string Display => (Tapped ? "↷ " : "") + Name +
+        // UI-only count, not part of deck composition or the stored playtest.
+        public int DisplayCopies { get; init; } = 1;
+        public string Display => (Tapped ? "↷ TAPPED · " : "") + Name +
+            (DisplayCopies > 1 ? $" ×{DisplayCopies}" : "") +
             (PlusOneCounters > 0 ? $"  (+1/+1 ×{PlusOneCounters})" : "");
     }
     private sealed record Snapshot(Dictionary<Zone, List<Card>> Zones,
@@ -55,6 +58,40 @@ public sealed class NativeDeckPlaytest
 
     public IReadOnlyList<Card> Cards(Zone zone) => zones[zone].AsReadOnly();
     public int Count(Zone zone) => zones[zone].Count;
+
+    /// <summary>
+    /// Optional UI grouping for otherwise identical playtest tokens.
+    /// Every action on a tile still targets exactly one real token Id.
+    /// Never combines different counter or tapped states.
+    /// </summary>
+    public IReadOnlyList<Card> VisibleBattlefield(bool groupTokens)
+    {
+        var cards = zones[Zone.Battlefield];
+        if (!groupTokens) return cards.AsReadOnly();
+        var visible = new List<Card>();
+        var positions = new Dictionary<(string Name, bool Tapped, int Counters), int>();
+        foreach (var card in cards)
+        {
+            if (!card.IsToken)
+            {
+                visible.Add(card);
+                continue;
+            }
+            var key = (card.Name, card.Tapped, card.PlusOneCounters);
+            if (positions.TryGetValue(key, out var position))
+            {
+                var old = visible[position];
+                visible[position] = old with { DisplayCopies = old.DisplayCopies + 1 };
+            }
+            else
+            {
+                positions[key] = visible.Count;
+                visible.Add(card);
+            }
+        }
+        return visible.AsReadOnly();
+    }
+
 
     private Snapshot Capture() => new(
         zones.ToDictionary(k => k.Key, k => new List<Card>(k.Value)), Turn,
