@@ -35,6 +35,22 @@ jobs:
           $stage = "$root/plugin-stage"
           New-Item -ItemType Directory -Force -Path "$stage/metadata", "$stage/bin" | Out-Null
           Copy-Item "$root/package/metadata/LoupedeckPackage.yaml" "$stage/metadata/LoupedeckPackage.yaml"
+          # Reuse the approved Windows app artwork in Logi's required icon frame.
+          Add-Type -AssemblyName System.Drawing
+          $source = [System.Drawing.Image]::FromFile((Resolve-Path 'ArcaneVault.Next.Desktop/Assets/ArcaneVaultIcon.png'))
+          $icon = New-Object System.Drawing.Bitmap(256, 256)
+          $gfx = [System.Drawing.Graphics]::FromImage($icon)
+          try {
+            $gfx.Clear([System.Drawing.Color]::Transparent)
+            $gfx.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $scale = [Math]::Min(192.0 / $source.Width, 192.0 / $source.Height)
+            $w = [int]($source.Width * $scale); $h = [int]($source.Height * $scale)
+            $gfx.DrawImage($source, [int]((256-$w)/2), [int]((256-$h)/2), $w, $h)
+            $icon.Save("$stage/metadata/Icon256x256.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          } finally {
+            $gfx.Dispose(); $icon.Dispose(); $source.Dispose()
+          }
+
           Get-ChildItem -Path "$root/bin/Release" -File | Copy-Item -Destination "$stage/bin"
           if (-not (Test-Path "$stage/bin/ArcaneVaultRazerPlugin.dll")) { throw 'Compiled plugin DLL missing' }
       - name: Package plugin
