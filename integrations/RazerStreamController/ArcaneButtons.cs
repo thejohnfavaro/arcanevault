@@ -39,7 +39,7 @@ public sealed class ArcaneButtons : PluginDynamicCommand
             }
             catch (Exception ex)
             {
-                PluginLog.Info("Arcane Vault snapshot update unavailable: " + ex.Message);
+                System.Diagnostics.Trace.WriteLine("Arcane Vault snapshot update unavailable: " + ex.Message);
             }
         }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
     }
@@ -123,7 +123,7 @@ public sealed class ArcaneButtons : PluginDynamicCommand
         }
         catch (Exception ex)
         {
-            PluginLog.Info("Arcane Vault command failed: " + ex.Message);
+            System.Diagnostics.Trace.WriteLine("Arcane Vault command failed: " + ex.Message);
         }
     }
 }
