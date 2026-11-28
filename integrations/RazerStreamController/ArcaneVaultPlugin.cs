@@ -6,11 +6,7 @@ public sealed class ArcaneVaultPlugin : Plugin
     public override bool UsesApplicationApiOnly => true;
     public override bool HasNoApplication => true;
 
-    public ArcaneVaultPlugin()
-    {
-        PluginLog.Init(this.Log);
-        PluginResources.Init(this.Assembly);
-    }
+    public ArcaneVaultPlugin() { }
 
     public override void Load() { }
     public override void Unload() { }
