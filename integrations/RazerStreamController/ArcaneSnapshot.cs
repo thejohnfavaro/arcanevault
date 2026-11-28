@@ -11,7 +11,7 @@ namespace Loupedeck.ArcaneVaultRazer;
 internal static class ArcaneSnapshot
 {
     internal sealed record Deck(string Id, string Name, int Wins, int Losses, string Format,
-        string ImagePath);
+        string ImagePath, IReadOnlyList<string>? RecentResults = null);
     internal sealed record SetProgress(string Code, string Name, int Owned, int Total);
     internal sealed record State(IReadOnlyList<Deck> Decks, string Rank, string Value,
         string Updated, string Status, string ActiveDeckId = "", string SyncStatus = "—",
@@ -86,8 +86,17 @@ internal static class ArcaneSnapshot
                     string id = GetString(deck, "id");
                     string name = GetString(deck, "name");
                     if (id.Length == 0 || name.Length == 0) continue;
+                    var history = new List<string>();
+                    if (deck.TryGetProperty("matchHistory", out var matches) &&
+                        matches.ValueKind == JsonValueKind.Array)
+                        foreach (var item in matches.EnumerateArray().Take(20))
+                        {
+                            var outcome = GetString(item, "result").ToLowerInvariant();
+                            if (outcome is "win" or "loss") history.Add(outcome);
+                        }
                     decks.Add(new Deck(id, name, GetInt(deck, "wins"), GetInt(deck, "losses"),
-                        GetString(deck, "format"), GetString(deck, "keyImagePath")));
+                        GetString(deck, "format"), GetString(deck, "keyImagePath"),
+                        history));
                 }
             }
             string rank = "—";
