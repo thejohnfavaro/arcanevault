@@ -1507,6 +1507,10 @@
             <Button Content="Paste Arena list" Click="OnPasteDeckClicked"
                     Padding="11,8" Margin="0,0,8,4"
                     Background="#202737" Foreground="White" BorderBrush="#514276"/>
+            <Button Content="Playtest deck" Click="OnPlaytestDeckClicked"
+                    ToolTip="Try opening hands and play through turns"
+                    Padding="11,8" Margin="0,0,8,4"
+                    Background="#473A70" Foreground="White" BorderBrush="#B59BFC"/>
             <Button Content="Copy Arena list" Click="OnCopyDeckClicked"
                     Padding="11,8" Margin="0,0,8,4"
                     Background="#202737" Foreground="White" BorderBrush="#514276"/>
