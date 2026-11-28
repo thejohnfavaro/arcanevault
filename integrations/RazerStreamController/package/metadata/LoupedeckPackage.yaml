@@ -2,7 +2,7 @@ type: plugin4
 name: ArcaneVaultRazer
 displayName: Arcane Vault
 description: Modular Arcane Vault deck, Arena rank, physical set progress and collection dashboard.
-pluginFileName: ArcaneVaultRazer.dll
+pluginFileName: ArcaneVaultRazerPlugin.dll
 version: 0.2.0
 author: Arcane Vault
 minimumLoupedeckVersion: 6.4
