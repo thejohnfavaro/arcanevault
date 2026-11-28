@@ -144,6 +144,51 @@ internal static class NativeDeckPlaytestChecks
         catch (ArgumentOutOfRangeException) { invalidLife = true; }
         Must(invalidLife, "Unbounded life adjustments must be rejected.");
 
+        bool IsTestLand(string name) => name.Contains("Island", StringComparison.OrdinalIgnoreCase);
+        var analytics = new NativeDeckPlaytest("12 Island\n12 Opt", null, "Arena Standard", 17);
+        var initial = analytics.Analyze(IsTestLand);
+        Must(initial.Games == 1 && initial.OpeningHands == 1 &&
+             initial.CurrentTurn == 1 && initial.Turns.Count == 1 &&
+             initial.CurrentOpeningLands is >= 0 and <= 7,
+             "New playtest should record an opening seven and an initial turn.");
+        analytics.Mulligan();
+        Must(analytics.Analyze(IsTestLand).OpeningHands == 2 &&
+             analytics.Analyze(IsTestLand).Mulligans == 1,
+             "Mulligans should record additional opening-hand samples.");
+        Must(analytics.Undo() &&
+             analytics.Analyze(IsTestLand).OpeningHands == 1 &&
+             analytics.Analyze(IsTestLand).Mulligans == 0,
+             "Undo should remove the reverted opening sample.");
+        var landInHand = analytics.Cards(NativeDeckPlaytest.Zone.Hand)
+            .First(c => IsTestLand(c.Name));
+        analytics.Move(landInHand.Id, NativeDeckPlaytest.Zone.Hand,
+            NativeDeckPlaytest.Zone.Battlefield);
+        Must(analytics.Analyze(IsTestLand).CurrentLandsPlayed == 1 &&
+             analytics.Analyze(IsTestLand).Turns[0].LandsPlayed == 1,
+             "Only a manual land move from hand to battlefield counts as a land play.");
+        Must(analytics.Undo() && analytics.Analyze(IsTestLand).CurrentLandsPlayed == 0,
+             "Undo must roll back land-play analytics.");
+        analytics.Move(landInHand.Id, NativeDeckPlaytest.Zone.Hand,
+            NativeDeckPlaytest.Zone.Battlefield);
+        analytics.NextTurn();
+        analytics.NextTurn();
+        Must(analytics.Analyze(IsTestLand).CurrentTurn == 3 &&
+             analytics.Analyze(IsTestLand).Turns.Count == 3 &&
+             analytics.Analyze(IsTestLand).Turns[1].CardsDrawn == 1 &&
+             analytics.Analyze(IsTestLand).TrialsReachingTurnThree == 1,
+             "Turn progression should record card draws and land-play curve.");
+        string csv = analytics.AnalyticsCsv(IsTestLand);
+        Must(csv.Contains("Turn,Cards drawn,Lands drawn,Land plays,Cumulative land plays") &&
+             csv.Contains("Opening hands,") && !csv.Contains("Opt"),
+             "CSV should contain aggregate statistics without card-name injection.");
+        analytics.NewGame();
+        Must(analytics.Analyze(IsTestLand).Games == 2 &&
+             analytics.Analyze(IsTestLand).TrialsReachingTurnThree == 1 &&
+             analytics.Analyze(IsTestLand).CurrentLandsPlayed == 0,
+             "Starting a new trial should archive existing analytics but reset current counts.");
+        Must(analytics.HasConsistentCards(),
+             "Instrumenting the playtester must not change deck card conservation.");
+
         var standard = new NativeDeckPlaytest("10 Island", null, "Arena Standard", seed: 1);
         Must(standard.Life == 20 &&
              standard.Count(NativeDeckPlaytest.Zone.Command) == 0 &&

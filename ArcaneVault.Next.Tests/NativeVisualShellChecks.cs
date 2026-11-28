@@ -95,6 +95,13 @@ internal static class NativeVisualShellChecks
              inspectorUi.Contains("lifetime.Cancel()") &&
              !inspectorUi.Contains("NativeWorkspaceSafety.SaveDeck("),
              "Playtest inspector must load verified read-only card details and cancel artwork.");
+        var playtestAnalyticsUi = File.ReadAllText(
+            Path.Combine(dir, "NativeDeckPlaytestAnalyticsWindow.cs"));
+        Must(playtestAnalyticsUi.Contains("Export CSV") &&
+             playtestAnalyticsUi.Contains("RefreshReport()") &&
+             playtestAnalyticsUi.Contains("Trials reset with the playtest window") &&
+             !playtestAnalyticsUi.Contains("NativeWorkspaceSafety.SaveDeck("),
+             "Playtest Analytics must remain a read-only, exportable session view.");
         var playtestUi = File.ReadAllText(Path.Combine(dir, "NativeDeckPlaytestWindow.cs"));
         foreach (var required in new[] { "Group identical tokens",
             "TappedTiltConverter", "TappedOpacityConverter",
