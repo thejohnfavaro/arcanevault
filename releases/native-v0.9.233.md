@@ -10,6 +10,12 @@
 ## Changed
 - None of the saved deck or collection storage flows. The playtest has no access to collection persistence.
 
+## Fixed
+- Deck opening hands and early turns can now be evaluated without importing the deck into another application or changing the saved draft.
+
+## Removed
+- Nothing. Existing deck editing, collection storage and release functionality are unchanged.
+
 ## Limitations
 - This is a **solo goldfish sandbox**, not a Magic rules engine. No automatic mana costs, rules, triggers, stack, combat, opponent, sideboard, token generation, or card-art surfaces in the first pass.
 - The command zone is populated when a Commander or Arena Brawl deck has a named commander. All other formats playtest only their mainboard.
