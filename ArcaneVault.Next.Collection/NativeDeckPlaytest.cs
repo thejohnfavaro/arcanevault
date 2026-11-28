@@ -9,17 +9,19 @@ namespace ArcaneVault.Next.Collection;
 public sealed class NativeDeckPlaytest
 {
     public enum Zone { Library, Hand, Battlefield, Graveyard, Exile, Command }
-    public sealed record Card(int Id, string Name, bool Tapped = false)
+    public sealed record Card(int Id, string Name, bool Tapped = false,
+        bool IsToken = false)
     {
         public string Display => (Tapped ? "↷ " : "") + Name;
     }
     private sealed record Snapshot(Dictionary<Zone, List<Card>> Zones,
-        int Turn, int Mulligans, int BottomRemaining);
+        int Turn, int Mulligans, int BottomRemaining, int NextTokenId);
     private readonly Dictionary<Zone, List<Card>> zones = Enum.GetValues<Zone>()
         .ToDictionary(z => z, _ => new List<Card>());
     private readonly List<Card> original = [];
     private readonly Random random;
     private readonly Stack<Snapshot> undo = new();
+    private int nextTokenId;
     public int Turn { get; private set; }
     public int Mulligans { get; private set; }
     public int BottomRemaining { get; private set; }
@@ -51,7 +53,7 @@ public sealed class NativeDeckPlaytest
 
     private Snapshot Capture() => new(
         zones.ToDictionary(k => k.Key, k => new List<Card>(k.Value)), Turn,
-        Mulligans, BottomRemaining);
+        Mulligans, BottomRemaining, nextTokenId);
     private void SaveUndo()
     {
         undo.Push(Capture());
@@ -74,6 +76,7 @@ public sealed class NativeDeckPlaytest
         Turn = snapshot.Turn;
         Mulligans = snapshot.Mulligans;
         BottomRemaining = snapshot.BottomRemaining;
+        nextTokenId = snapshot.NextTokenId;
         return true;
     }
     private void Shuffle()
@@ -99,6 +102,7 @@ public sealed class NativeDeckPlaytest
         Turn = 1;
         Mulligans = 0;
         BottomRemaining = 0;
+        nextTokenId = original.Count;
         undo.Clear();
         DrawInternal(7);
     }
@@ -171,9 +175,26 @@ public sealed class NativeDeckPlaytest
             throw new InvalidOperationException("Select a card first.");
         SaveUndo();
         zones[from].Remove(card);
-        // Library cards are added on top; bottoming is a separate action.
-        zones[to].Add(card with { Tapped = false });
+        // Tokens cease to exist when they leave the battlefield.
+        if (!card.IsToken || to == Zone.Battlefield)
+            zones[to].Add(card with { Tapped = false });
     }
+    /// <summary>Create tabletop-only token pieces; never enters deck ownership.</summary>
+    public void CreateTokens(string name, int count = 1)
+    {
+        RequireReady();
+        name = name?.Trim() ?? "";
+        if (name.Length is < 1 or > 80 || name.Any(char.IsControl) ||
+            count is < 1 or > 10)
+            throw new ArgumentException("Enter a token name and a quantity from 1 to 10.");
+        if (zones[Zone.Battlefield].Count(x => x.IsToken) + count > 100)
+            throw new InvalidOperationException("The playtest supports up to 100 tokens.");
+        SaveUndo();
+        for (int i = 0; i < count; ++i)
+            zones[Zone.Battlefield].Add(new Card(++nextTokenId, name,
+                IsToken: true));
+    }
+
     public void ToggleTap(int id)
     {
         RequireReady();
@@ -193,7 +214,13 @@ public sealed class NativeDeckPlaytest
             pile[i] = pile[i] with { Tapped = false };
         return DrawInternal(1);
     }
-    public bool HasConsistentCards() =>
-        zones.Values.SelectMany(x => x).Select(x => x.Id).OrderBy(x => x)
-            .SequenceEqual(original.Select(x => x.Id).OrderBy(x => x));
+    public bool HasConsistentCards()
+    {
+        var all = zones.Values.SelectMany(x => x).ToArray();
+        return all.Select(x => x.Id).Distinct().Count() == all.Length &&
+            all.Where(x => !x.IsToken).Select(x => x.Id).OrderBy(x => x)
+                .SequenceEqual(original.Select(x => x.Id).OrderBy(x => x)) &&
+            all.Where(x => x.IsToken).All(x => x.Id > original.Count &&
+                x.Id <= nextTokenId && x.Name.Length > 0);
+    }
 }

@@ -21,6 +21,9 @@ public sealed class NativeDeckPlaytestWindow : Window
     private readonly Dictionary<NativeDeckPlaytest.Zone, ListBox> lists = [];
     private readonly Dictionary<NativeDeckPlaytest.Zone, TextBlock> headings = [];
     private readonly TextBlock summary = new();
+    private ListBox? landList;
+    private readonly Dictionary<string,bool> landTypes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TextBox tokenName = new() { Text = "Creature Token", Width = 135, Height = 30, Margin = new Thickness(0, 0, 7, 5) };
     private readonly TextBlock message = new();
     private readonly ComboBox destination = new();
     private int? selectedId;
@@ -128,6 +131,9 @@ public sealed class NativeDeckPlaytestWindow : Window
         destination.SelectedItem = NativeDeckPlaytest.Zone.Battlefield;
         moves.Children.Add(destination);
         AddButton(moves, "Move card", MoveSelected);
+        moves.Children.Add(tokenName);
+        AddButton(moves, "Create token", () => Execute(() =>
+            session.CreateTokens(tokenName.Text), "Token created"));
         AddButton(moves, "Tap / untap", () =>
             Execute(() =>
             {
@@ -203,6 +209,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             return;
         string name = ArenaDeckCardName.Identity(card.Name);
         image.Source = null;
+        if (card.IsToken) return;
         if (string.IsNullOrWhiteSpace(catalogPath) || artLifetime.IsCancellationRequested)
             return;
         if (artCache.TryGetValue(name, out var already))
@@ -280,8 +287,8 @@ public sealed class NativeDeckPlaytestWindow : Window
         var row = new FrameworkElementFactory(typeof(StackPanel));
         row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
         var image = new FrameworkElementFactory(typeof(Image));
-        image.SetValue(FrameworkElement.WidthProperty, 60.0);
-        image.SetValue(FrameworkElement.HeightProperty, 84.0);
+        image.SetValue(FrameworkElement.WidthProperty, 96.0);
+        image.SetValue(FrameworkElement.HeightProperty, 132.0);
         image.SetValue(Image.StretchProperty, Stretch.Uniform);
         image.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 8, 0));
         image.AddHandler(FrameworkElement.LoadedEvent,
@@ -294,6 +301,29 @@ public sealed class NativeDeckPlaytestWindow : Window
         name.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         row.AppendChild(name);
         return new DataTemplate { VisualTree = row };
+    }
+
+    private bool IsLand(NativeDeckPlaytest.Card card)
+    {
+        if (card.IsToken) return false;
+        var name = ArenaDeckCardName.Identity(card.Name);
+        if (landTypes.TryGetValue(name, out bool land)) return land;
+        land = new[] { "Plains", "Island", "Swamp", "Mountain", "Forest",
+            "Wastes", "Snow-Covered Plains", "Snow-Covered Island",
+            "Snow-Covered Swamp", "Snow-Covered Mountain", "Snow-Covered Forest" }
+            .Contains(name, StringComparer.OrdinalIgnoreCase);
+        if (!land && !string.IsNullOrWhiteSpace(catalogPath))
+        {
+            try
+            {
+                land = CollectionCatalogReview.ReadDetails(catalogPath, name)?
+                    .TypeLine.Contains("Land", StringComparison.OrdinalIgnoreCase) == true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or
+                Microsoft.Data.Sqlite.SqliteException or ArgumentException) { }
+        }
+        landTypes[name] = land;
+        return land;
     }
 
     private void AddZone(Grid layout, NativeDeckPlaytest.Zone zone, int row, int col)
@@ -315,37 +345,74 @@ public sealed class NativeDeckPlaytestWindow : Window
         headings[zone] = heading;
         DockPanel.SetDock(heading, Dock.Top);
         panel.Children.Add(heading);
-        var list = new ListBox
-        {
-            Background = BackgroundBrush, Foreground = Brushes.White,
-            BorderThickness = new Thickness(0),
-            SelectionMode = SelectionMode.Single,
-            ItemTemplate = CardTileTemplate()
-        };
-        list.AllowDrop = true;
-        list.DragOver += AcceptCardDrag;
-        list.Drop += (_, e) => DropCard(e, zone);
         border.DragOver += AcceptCardDrag;
         border.Drop += (_, e) => DropCard(e, zone);
+        panel.DragOver += AcceptCardDrag;
         panel.Drop += (_, e) => DropCard(e, zone);
-        list.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(list);
-        list.PreviewMouseMove += (_, e) => StartCardDrag(list, e, zone);
-        list.SelectionChanged += (_, _) =>
+
+        ListBox MakeList()
         {
-            if (refreshing || list.SelectedItem is not NativeDeckPlaytest.Card card)
-                return;
-            selectedId = card.Id;
-            selectedZone = zone;
-            refreshing = true;
-            try
+            var list = new ListBox
             {
-                foreach (var other in lists)
-                    if (other.Key != zone) other.Value.SelectedItem = null;
-            }
-            finally { refreshing = false; }
-        };
-        lists[zone] = list;
-        panel.Children.Add(list);
+                Background = BackgroundBrush, Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                SelectionMode = SelectionMode.Single,
+                ItemTemplate = CardTileTemplate(),
+                AllowDrop = true
+            };
+            list.DragOver += AcceptCardDrag;
+            list.Drop += (_, e) => DropCard(e, zone);
+            list.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(list);
+            list.PreviewMouseMove += (_, e) => StartCardDrag(list, e, zone);
+            list.MouseDoubleClick += (_, _) =>
+            {
+                if (zone == NativeDeckPlaytest.Zone.Battlefield &&
+                    list.SelectedItem is NativeDeckPlaytest.Card c)
+                    Execute(() => session.ToggleTap(c.Id), "Tapped state updated");
+            };
+            list.SelectionChanged += (_, _) =>
+            {
+                if (refreshing || list.SelectedItem is not NativeDeckPlaytest.Card card)
+                    return;
+                selectedId = card.Id;
+                selectedZone = zone;
+                refreshing = true;
+                try
+                {
+                    foreach (var other in lists.Values)
+                        if (!ReferenceEquals(other, list)) other.SelectedItem = null;
+                    if (landList is not null && !ReferenceEquals(landList, list))
+                        landList.SelectedItem = null;
+                }
+                finally { refreshing = false; }
+            };
+            return list;
+        }
+        var main = MakeList();
+        lists[zone] = main;
+        if (zone == NativeDeckPlaytest.Zone.Battlefield)
+        {
+            var lanes = new Grid();
+            lanes.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+            lanes.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+            panel.Children.Add(lanes);
+            var spells = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            Grid.SetRow(spells, 0);
+            lanes.Children.Add(spells);
+            var spellsLabel = new TextBlock { Text = "Permanents & tokens", Foreground = Brushes.LightGray };
+            DockPanel.SetDock(spellsLabel, Dock.Top);
+            spells.Children.Add(spellsLabel);
+            spells.Children.Add(main);
+            var lands = new DockPanel();
+            Grid.SetRow(lands, 1);
+            lanes.Children.Add(lands);
+            var landLabel = new TextBlock { Text = "Lands", Foreground = Brushes.LightGray };
+            DockPanel.SetDock(landLabel, Dock.Top);
+            lands.Children.Add(landLabel);
+            landList = MakeList();
+            lands.Children.Add(landList);
+        }
+        else panel.Children.Add(main);
     }
 
     private static void AddButton(Panel row, string label, Action command)
@@ -394,10 +461,21 @@ public sealed class NativeDeckPlaytestWindow : Window
             foreach (var pair in lists)
             {
                 pair.Value.ItemsSource = null;
-                pair.Value.ItemsSource = session.Cards(pair.Key).ToArray();
+                pair.Value.ItemsSource = pair.Key == NativeDeckPlaytest.Zone.Battlefield
+                    ? session.Cards(pair.Key).Where(c => !IsLand(c)).ToArray()
+                    : session.Cards(pair.Key).ToArray();
                 pair.Value.SelectedItem = session.Cards(pair.Key)
                     .FirstOrDefault(c => c.Id == selectedId && pair.Key == selectedZone);
                 headings[pair.Key].Text = pair.Key + " (" + session.Count(pair.Key) + ")";
+            }
+            if (landList is not null)
+            {
+                landList.ItemsSource = null;
+                landList.ItemsSource = session.Cards(NativeDeckPlaytest.Zone.Battlefield)
+                    .Where(IsLand).ToArray();
+                landList.SelectedItem = session.Cards(NativeDeckPlaytest.Zone.Battlefield)
+                    .FirstOrDefault(c => c.Id == selectedId && selectedZone ==
+                        NativeDeckPlaytest.Zone.Battlefield && IsLand(c));
             }
         }
         finally { refreshing = false; }

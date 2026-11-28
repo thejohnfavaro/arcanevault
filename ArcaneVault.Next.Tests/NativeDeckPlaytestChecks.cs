@@ -69,6 +69,29 @@ internal static class NativeDeckPlaytestChecks
              !play.CanUndo && play.HasConsistentCards(),
              "New game must reset every zone and session state.");
 
+        play.CreateTokens("Soldier", 3);
+        Must(play.Count(NativeDeckPlaytest.Zone.Battlefield) == 3 &&
+             play.Cards(NativeDeckPlaytest.Zone.Battlefield).All(x => x.IsToken) &&
+             play.HasConsistentCards(), "Generated tokens must be separate from deck cards.");
+        int tokenId = play.Cards(NativeDeckPlaytest.Zone.Battlefield)[0].Id;
+        play.ToggleTap(tokenId);
+        Must(play.Cards(NativeDeckPlaytest.Zone.Battlefield).Any(x =>
+            x.Id == tokenId && x.Tapped), "Tokens must tap like regular permanents.");
+        play.Move(tokenId, NativeDeckPlaytest.Zone.Battlefield,
+            NativeDeckPlaytest.Zone.Graveyard);
+        Must(play.Count(NativeDeckPlaytest.Zone.Graveyard) == 0 &&
+             play.Count(NativeDeckPlaytest.Zone.Battlefield) == 2 &&
+             play.HasConsistentCards(), "Tokens must cease to exist when leaving the battlefield.");
+        Must(play.Undo() && play.Count(NativeDeckPlaytest.Zone.Battlefield) == 3 &&
+             play.HasConsistentCards(), "Undo must restore a removed token.");
+        play.NewGame();
+        Must(play.Count(NativeDeckPlaytest.Zone.Battlefield) == 0 &&
+             play.HasConsistentCards(), "Reset must remove temporary tokens.");
+        bool invalidToken = false;
+        try { play.CreateTokens("", 1); }
+        catch (ArgumentException) { invalidToken = true; }
+        Must(invalidToken, "Blank tokens must be rejected.");
+
         var standard = new NativeDeckPlaytest("10 Island", null, "Arena Standard", seed: 1);
         Must(standard.Count(NativeDeckPlaytest.Zone.Command) == 0 &&
              standard.Count(NativeDeckPlaytest.Zone.Hand) == 7 &&
