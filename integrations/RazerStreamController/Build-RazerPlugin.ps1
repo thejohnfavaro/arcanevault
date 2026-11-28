@@ -9,7 +9,7 @@ if ($Package) {
         throw 'Install the current SDK packaging tool: dotnet tool install -g LogiPluginTool'
     }
     $output = Join-Path $root 'bin\Release'
-    $file = Join-Path $root 'ArcaneVaultRazer_0_1_0.lplug4'
+    $file = Join-Path $root 'ArcaneVaultRazer_0_2_0.lplug4'
     logiplugintool pack $output $file
     if ($LASTEXITCODE -ne 0) { throw 'Plugin packaging failed.' }
     logiplugintool verify $file
