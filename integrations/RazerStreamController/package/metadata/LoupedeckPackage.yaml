@@ -1,9 +1,9 @@
 type: plugin4
 name: ArcaneVaultRazer
 displayName: Arcane Vault
-description: Arcane Vault deck statistics, rank and collection value on Razer Stream Controller.
+description: Modular Arcane Vault deck, Arena rank, physical set progress and collection dashboard.
 pluginFileName: ArcaneVaultRazer.dll
-version: 0.1.0
+version: 0.2.0
 author: Arcane Vault
 minimumLoupedeckVersion: 6.4
 pluginFolderWin: bin
