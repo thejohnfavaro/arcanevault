@@ -96,6 +96,13 @@ internal static class NativeVisualShellChecks
              !inspectorUi.Contains("NativeWorkspaceSafety.SaveDeck("),
              "Playtest inspector must load verified read-only card details and cancel artwork.");
         var playtestUi = File.ReadAllText(Path.Combine(dir, "NativeDeckPlaytestWindow.cs"));
+        foreach (var required in new[] { "Group identical tokens",
+            "TappedTiltConverter", "TappedOpacityConverter",
+            "Card size", "Small", "Medium", "Large",
+            "session.VisibleBattlefield(groupTokens)", "cardWidth * 1.375" })
+            Must(playtestUi.Contains(required),
+                "Playtest must expose card sizing, tapping and grouped token display: " + required);
+
         Must(playtestUi.Contains("InspectSelected") &&
              playtestUi.Contains("ContextAction(\"Inspect card\"") &&
              playtestUi.Contains("Grid.SetColumnSpan(border, columns)") &&

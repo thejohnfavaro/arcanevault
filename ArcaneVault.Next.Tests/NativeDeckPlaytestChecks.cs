@@ -73,10 +73,23 @@ internal static class NativeDeckPlaytestChecks
         Must(play.Count(NativeDeckPlaytest.Zone.Battlefield) == 3 &&
              play.Cards(NativeDeckPlaytest.Zone.Battlefield).All(x => x.IsToken) &&
              play.HasConsistentCards(), "Generated tokens must be separate from deck cards.");
+        Must(play.VisibleBattlefield(true).Count == 1 &&
+             play.VisibleBattlefield(true)[0].DisplayCopies == 3 &&
+             play.VisibleBattlefield(false).Count == 3 &&
+             play.Count(NativeDeckPlaytest.Zone.Battlefield) == 3,
+             "Grouping must display identical tokens together without altering the session.");
         int tokenId = play.Cards(NativeDeckPlaytest.Zone.Battlefield)[0].Id;
         play.ToggleTap(tokenId);
         Must(play.Cards(NativeDeckPlaytest.Zone.Battlefield).Any(x =>
             x.Id == tokenId && x.Tapped), "Tokens must tap like regular permanents.");
+        Must(play.VisibleBattlefield(true).Count == 2 &&
+             play.VisibleBattlefield(true).Sum(c => c.DisplayCopies) == 3 &&
+             play.HasConsistentCards(),
+             "Tapped tokens must not be grouped with untapped copies.");
+        play.ChangeCounters(tokenId, 1);
+        Must(play.VisibleBattlefield(true).Count == 2 &&
+             play.VisibleBattlefield(true).Sum(c => c.DisplayCopies) == 3,
+             "Countered token groups must preserve all individual card IDs.");
         play.Move(tokenId, NativeDeckPlaytest.Zone.Battlefield,
             NativeDeckPlaytest.Zone.Graveyard);
         Must(play.Count(NativeDeckPlaytest.Zone.Graveyard) == 0 &&
