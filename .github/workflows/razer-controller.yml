@@ -28,10 +28,19 @@ jobs:
         run: dotnet build integrations/RazerStreamController/ArcaneVaultRazer.csproj -c Release
       - name: Install official packaging tool
         run: dotnet tool install -g LogiPluginTool --version 6.4.2.3599
+      - name: Stage verified plugin package structure
+        shell: pwsh
+        run: |
+          $root = 'integrations/RazerStreamController'
+          $stage = "$root/plugin-stage"
+          New-Item -ItemType Directory -Force -Path "$stage/metadata", "$stage/bin" | Out-Null
+          Copy-Item "$root/package/metadata/LoupedeckPackage.yaml" "$stage/metadata/LoupedeckPackage.yaml"
+          Get-ChildItem -Path "$root/bin/Release" -File | Copy-Item -Destination "$stage/bin"
+          if (-not (Test-Path "$stage/bin/ArcaneVaultRazerPlugin.dll")) { throw 'Compiled plugin DLL missing' }
       - name: Package plugin
         shell: pwsh
         run: |
-          logiplugintool pack integrations/RazerStreamController/bin/Release integrations/RazerStreamController/ArcaneVaultRazer_0_2_0.lplug4
+          logiplugintool pack integrations/RazerStreamController/plugin-stage integrations/RazerStreamController/ArcaneVaultRazer_0_2_0.lplug4
           if ($LASTEXITCODE -ne 0) { throw "Plugin packaging failed" }
       - name: Verify plugin package
         shell: pwsh
