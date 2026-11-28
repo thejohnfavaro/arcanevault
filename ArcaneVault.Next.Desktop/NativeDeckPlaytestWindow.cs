@@ -23,6 +23,7 @@ public sealed class NativeDeckPlaytestWindow : Window
     private readonly Dictionary<NativeDeckPlaytest.Zone, TextBlock> headings = [];
     private readonly TextBlock summary = new();
     private ListBox? landList;
+    private NativeDeckPlaytestAnalyticsWindow? analyticsWindow;
     private bool groupTokens = true;
     private double cardWidth = 96;
     private readonly Dictionary<string,bool> landTypes = new(StringComparer.OrdinalIgnoreCase);
@@ -87,6 +88,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             selectedId = null; selectedZone = null;
             Refresh("New game · opening seven drawn");
         });
+        AddButton(commands, "Analytics", OpenAnalytics);
         AddButton(commands, "Mulligan", () =>
             Execute(() => session.Mulligan(), "Mulligan hand drawn"));
         AddButton(commands, "Bottom selected", () =>
@@ -559,6 +561,25 @@ public sealed class NativeDeckPlaytestWindow : Window
         }
     }
 
+    private void OpenAnalytics()
+    {
+        if (analyticsWindow is { IsVisible: true })
+        {
+            analyticsWindow.Activate();
+            return;
+        }
+        bool IsLandByName(string name) => IsLand(new NativeDeckPlaytest.Card(0, name));
+        var window = new NativeDeckPlaytestAnalyticsWindow(
+            () => session.Analyze(IsLandByName),
+            () => session.AnalyticsCsv(IsLandByName))
+        {
+            Owner = this
+        };
+        analyticsWindow = window;
+        window.Closed += (_, _) => { if (ReferenceEquals(analyticsWindow, window)) analyticsWindow = null; };
+        window.Show();
+    }
+
     private void InspectSelected()
     {
         var card = selectedZone is null ? null : session.Cards(selectedZone.Value)
@@ -638,5 +659,6 @@ public sealed class NativeDeckPlaytestWindow : Window
             libraryText.Text = "Library (" + session.Count(NativeDeckPlaytest.Zone.Library) +
                 ") · Drop cards to put them on top · Draw / Shuffle";
         message.Text = status;
+        analyticsWindow?.RefreshReport();
     }
 }
