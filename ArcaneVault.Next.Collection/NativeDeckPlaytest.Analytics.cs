@@ -117,9 +117,8 @@ public sealed partial class NativeDeckPlaytest
             "",
             "Turn,Cards drawn,Lands drawn,Land plays,Cumulative land plays"
         };
-        lines.AddRange(report.Turns.Select(t => string.Join(',',
-            t.Turn, t.CardsDrawn, t.LandsDrawn,
-            t.LandsPlayed, t.CumulativeLandPlays)));
+        lines.AddRange(report.Turns.Select(t =>
+            $"{t.Turn},{t.CardsDrawn},{t.LandsDrawn},{t.LandsPlayed},{t.CumulativeLandPlays}"));
         // No player-supplied card names enter the CSV; formula-injection-free.
         return string.Join("\r\n", lines) + "\r\n";
     }
