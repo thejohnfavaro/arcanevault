@@ -75,6 +75,7 @@ internal static class NativeDeckEditingChecks
 
     public static void Run(string work)
     {
+        NativeDeckPlaytestChecks.Run();
         string path = Path.Combine(work, "native-saved-deck-editor.sqlite");
         string exportPath = Path.Combine(work, "deck-fixture-original.json");
         // ARRANGE: an isolated workspace with two decks, physical cards, and Arena cards.
