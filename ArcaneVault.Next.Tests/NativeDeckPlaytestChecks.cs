@@ -92,8 +92,48 @@ internal static class NativeDeckPlaytestChecks
         catch (ArgumentException) { invalidToken = true; }
         Must(invalidToken, "Blank tokens must be rejected.");
 
+        Must(play.Life == 40 && play.StartingLife == 40,
+             "Commander life should initialize to 40.");
+        play.ChangeLife(-5);
+        Must(play.Life == 35 && play.Undo() && play.Life == 40,
+             "Life changes must support Undo.");
+        var counterCard = play.Cards(NativeDeckPlaytest.Zone.Hand)[0];
+        play.Move(counterCard.Id, NativeDeckPlaytest.Zone.Hand,
+            NativeDeckPlaytest.Zone.Battlefield);
+        play.ChangeCounters(counterCard.Id, 1);
+        Must(play.Cards(NativeDeckPlaytest.Zone.Battlefield)
+                .Single(c => c.Id == counterCard.Id).PlusOneCounters == 1,
+             "+1/+1 counters should be stored per card.");
+        Must(play.Undo() &&
+             play.Cards(NativeDeckPlaytest.Zone.Battlefield)
+                .Single(c => c.Id == counterCard.Id).PlusOneCounters == 0,
+             "Counter changes must be undoable.");
+        play.ChangeCounters(counterCard.Id, 1);
+        var otherCard = play.Cards(NativeDeckPlaytest.Zone.Hand)[0];
+        play.Move(otherCard.Id, NativeDeckPlaytest.Zone.Hand,
+            NativeDeckPlaytest.Zone.Battlefield);
+        play.ReorderBattlefield(otherCard.Id, -1);
+        Must(play.Cards(NativeDeckPlaytest.Zone.Battlefield)[0].Id == otherCard.Id &&
+             play.Undo() &&
+             play.Cards(NativeDeckPlaytest.Zone.Battlefield)[0].Id == counterCard.Id,
+             "Battlefield ordering must be reversible.");
+        play.Move(counterCard.Id, NativeDeckPlaytest.Zone.Battlefield,
+            NativeDeckPlaytest.Zone.Graveyard);
+        Must(play.Cards(NativeDeckPlaytest.Zone.Graveyard)
+                .Single(c => c.Id == counterCard.Id).PlusOneCounters == 0 &&
+             play.HasConsistentCards(),
+             "Counters must be removed on departure from the battlefield.");
+        play.NewGame();
+        Must(play.Life == 40 && play.Count(NativeDeckPlaytest.Zone.Battlefield) == 0,
+             "Reset must restore life and clear battlefield state.");
+        bool invalidLife = false;
+        try { play.ChangeLife(101); }
+        catch (ArgumentOutOfRangeException) { invalidLife = true; }
+        Must(invalidLife, "Unbounded life adjustments must be rejected.");
+
         var standard = new NativeDeckPlaytest("10 Island", null, "Arena Standard", seed: 1);
-        Must(standard.Count(NativeDeckPlaytest.Zone.Command) == 0 &&
+        Must(standard.Life == 20 &&
+             standard.Count(NativeDeckPlaytest.Zone.Command) == 0 &&
              standard.Count(NativeDeckPlaytest.Zone.Hand) == 7 &&
              standard.HasConsistentCards(),
              "60-card formats should playtest without a commander.");

@@ -10,12 +10,13 @@ public sealed class NativeDeckPlaytest
 {
     public enum Zone { Library, Hand, Battlefield, Graveyard, Exile, Command }
     public sealed record Card(int Id, string Name, bool Tapped = false,
-        bool IsToken = false)
+        bool IsToken = false, int PlusOneCounters = 0)
     {
-        public string Display => (Tapped ? "↷ " : "") + Name;
+        public string Display => (Tapped ? "↷ " : "") + Name +
+            (PlusOneCounters > 0 ? $"  (+1/+1 ×{PlusOneCounters})" : "");
     }
     private sealed record Snapshot(Dictionary<Zone, List<Card>> Zones,
-        int Turn, int Mulligans, int BottomRemaining, int NextTokenId);
+        int Turn, int Mulligans, int BottomRemaining, int NextTokenId, int Life);
     private readonly Dictionary<Zone, List<Card>> zones = Enum.GetValues<Zone>()
         .ToDictionary(z => z, _ => new List<Card>());
     private readonly List<Card> original = [];
@@ -23,6 +24,8 @@ public sealed class NativeDeckPlaytest
     private readonly Stack<Snapshot> undo = new();
     private int nextTokenId;
     public int Turn { get; private set; }
+    public int Life { get; private set; }
+    public int StartingLife { get; }
     public int Mulligans { get; private set; }
     public int BottomRemaining { get; private set; }
     public bool CanUndo => undo.Count > 0;
@@ -41,6 +44,8 @@ public sealed class NativeDeckPlaytest
             string.Equals(format?.Trim(), "Arena Brawl",
                 StringComparison.OrdinalIgnoreCase);
         isCommander = commanderFormat && !string.IsNullOrWhiteSpace(commander);
+        StartingLife = commanderFormat ? (string.Equals(format?.Trim(), "Arena Brawl",
+            StringComparison.OrdinalIgnoreCase) ? 25 : 40) : 20;
         if (isCommander)
             original.Add(new Card(++nextId, commander.Trim()));
         if (original.Count == 0)
@@ -53,7 +58,7 @@ public sealed class NativeDeckPlaytest
 
     private Snapshot Capture() => new(
         zones.ToDictionary(k => k.Key, k => new List<Card>(k.Value)), Turn,
-        Mulligans, BottomRemaining, nextTokenId);
+        Mulligans, BottomRemaining, nextTokenId, Life);
     private void SaveUndo()
     {
         undo.Push(Capture());
@@ -77,6 +82,7 @@ public sealed class NativeDeckPlaytest
         Mulligans = snapshot.Mulligans;
         BottomRemaining = snapshot.BottomRemaining;
         nextTokenId = snapshot.NextTokenId;
+        Life = snapshot.Life;
         return true;
     }
     private void Shuffle()
@@ -100,6 +106,7 @@ public sealed class NativeDeckPlaytest
         }
         Shuffle();
         Turn = 1;
+        Life = StartingLife;
         Mulligans = 0;
         BottomRemaining = 0;
         nextTokenId = original.Count;
@@ -177,7 +184,8 @@ public sealed class NativeDeckPlaytest
         zones[from].Remove(card);
         // Tokens cease to exist when they leave the battlefield.
         if (!card.IsToken || to == Zone.Battlefield)
-            zones[to].Add(card with { Tapped = false });
+            zones[to].Add(card with { Tapped = false,
+                PlusOneCounters = to == Zone.Battlefield ? card.PlusOneCounters : 0 });
     }
     /// <summary>Create tabletop-only token pieces; never enters deck ownership.</summary>
     public void CreateTokens(string name, int count = 1)
@@ -193,6 +201,42 @@ public sealed class NativeDeckPlaytest
         for (int i = 0; i < count; ++i)
             zones[Zone.Battlefield].Add(new Card(++nextTokenId, name,
                 IsToken: true));
+    }
+
+    public void ChangeLife(int delta)
+    {
+        RequireReady();
+        if (delta is < -100 or > 100 || delta == 0 ||
+            (long)Life + delta is < -999 or > 999)
+            throw new ArgumentOutOfRangeException(nameof(delta));
+        SaveUndo();
+        Life += delta;
+    }
+
+    public void ChangeCounters(int id, int delta)
+    {
+        RequireReady();
+        var cards = zones[Zone.Battlefield];
+        int index = cards.FindIndex(c => c.Id == id);
+        if (index < 0 || delta is not (-1 or 1))
+            throw new InvalidOperationException("Select a battlefield card.");
+        int next = cards[index].PlusOneCounters + delta;
+        if (next is < 0 or > 999)
+            throw new InvalidOperationException("Counter limit reached.");
+        SaveUndo();
+        cards[index] = cards[index] with { PlusOneCounters = next };
+    }
+
+    public void ReorderBattlefield(int id, int step)
+    {
+        RequireReady();
+        var cards = zones[Zone.Battlefield];
+        int index = cards.FindIndex(c => c.Id == id);
+        int next = index + step;
+        if (index < 0 || step is not (-1 or 1) || next < 0 || next >= cards.Count)
+            throw new InvalidOperationException("Card cannot move further in this direction.");
+        SaveUndo();
+        (cards[index], cards[next]) = (cards[next], cards[index]);
     }
 
     public void ToggleTap(int id)
