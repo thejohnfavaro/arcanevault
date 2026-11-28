@@ -274,7 +274,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             DragDropEffects.Move);
     }
 
-    private static DataTemplate CardTileTemplate()
+    private DataTemplate CardTileTemplate()
     {
         var row = new FrameworkElementFactory(typeof(StackPanel));
         row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
@@ -284,7 +284,7 @@ public sealed class NativeDeckPlaytestWindow : Window
         image.SetValue(Image.StretchProperty, Stretch.Uniform);
         image.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 8, 0));
         image.AddHandler(FrameworkElement.LoadedEvent,
-            new RoutedEventHandler((sender, e) => { }));
+            new RoutedEventHandler(LoadCardArtwork));
         row.AppendChild(image);
         var name = new FrameworkElementFactory(typeof(TextBlock));
         name.SetBinding(TextBlock.TextProperty, new Binding(nameof(NativeDeckPlaytest.Card.Display)));
