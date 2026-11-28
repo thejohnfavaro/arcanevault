@@ -13,7 +13,8 @@ internal static class ArcaneSnapshot
     internal sealed record Deck(string Id, string Name, int Wins, int Losses, string Format,
         string ImagePath);
     internal sealed record State(IReadOnlyList<Deck> Decks, string Rank, string Value,
-        string Updated, string Status);
+        string Updated, string Status, string ActiveDeckId = "", string SyncStatus = "—",
+        string RecentMatch = "—", string AppPath = "");
 
     private static string Root => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -23,6 +24,35 @@ internal static class ArcaneSnapshot
 
     private static readonly object Gate = new();
     private static string selectedDeckId = "";
+    private static State? lastGood;
+    private static bool selectionLoaded;
+    private static string SelectionPath => Path.Combine(Root, "loupedeck-selection.json");
+
+    private static void LoadSelection()
+    {
+        if (selectionLoaded) return;
+        selectionLoaded = true;
+        try
+        {
+            if (!File.Exists(SelectionPath) || new FileInfo(SelectionPath).Length > 4096) return;
+            using var doc = JsonDocument.Parse(File.ReadAllText(SelectionPath));
+            selectedDeckId = GetString(doc.RootElement, "deckId");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or JsonException or ArgumentException) { }
+    }
+
+    private static void SaveSelection()
+    {
+        try
+        {
+            Directory.CreateDirectory(Root);
+            string stage = SelectionPath + ".tmp";
+            File.WriteAllText(stage, JsonSerializer.Serialize(new { deckId = selectedDeckId }));
+            File.Move(stage, SelectionPath, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
     internal static event Action? SelectionChanged;
 
     private static void NotifyChanged() => SelectionChanged?.Invoke();
@@ -30,10 +60,12 @@ internal static class ArcaneSnapshot
     internal static State Read()
     {
         if (!File.Exists(SnapshotPath))
-            return new(Array.Empty<Deck>(), "—", "—", "—",
+            return lastGood ?? new(Array.Empty<Deck>(), "—", "—", "—",
                 "Arcane Vault snapshot not found. Start Arcane Vault.");
         try
         {
+            if (new FileInfo(SnapshotPath).Length > 8 * 1024 * 1024)
+                throw new IOException("Snapshot exceeds 8MB.");
             using var data = JsonDocument.Parse(File.ReadAllText(SnapshotPath));
             var root = data.RootElement;
             var decks = new List<Deck>();
@@ -62,12 +94,26 @@ internal static class ArcaneSnapshot
                 c.TryGetProperty("value", out var val) &&
                 val.ValueKind == JsonValueKind.Number)
                 value = "$" + val.GetDecimal().ToString("N0");
-            return new(decks, rank, value, GetString(root, "publishedUtc"), "Connected");
+            var sync = root.TryGetProperty("sync", out var syncNode)
+                ? GetString(syncNode, "status") : "";
+            var recent = "—";
+            if (root.TryGetProperty("recentMatch", out var match))
+            {
+                string outcome = GetString(match, "result");
+                string deckName = GetString(match, "deckName");
+                if (outcome.Length > 0) recent = outcome.ToUpperInvariant() +
+                    (deckName.Length > 0 ? " · " + deckName : "");
+            }
+            var state = new State(decks, rank, value, GetString(root, "publishedUtc"),
+                "Connected", GetString(root, "activeDeckId"),
+                sync.Length > 0 ? sync : "—", recent, GetString(root, "appPath"));
+            lastGood = state;
+            return state;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
             JsonException or FormatException or OverflowException)
         {
-            return new(Array.Empty<Deck>(), "—", "—", "—",
+            return lastGood ?? new(Array.Empty<Deck>(), "—", "—", "—",
                 "Snapshot unavailable: " + ex.Message);
         }
     }
@@ -84,6 +130,7 @@ internal static class ArcaneSnapshot
     {
         lock (Gate)
         {
+            LoadSelection();
             return state.Decks.FirstOrDefault(d => d.Id == selectedDeckId) ??
                 state.Decks.FirstOrDefault();
         }
@@ -94,6 +141,7 @@ internal static class ArcaneSnapshot
         Deck? selected;
         lock (Gate)
         {
+            LoadSelection();
             var state = Read();
             if (state.Decks.Count == 0) return null;
             int index = state.Decks.ToList().FindIndex(d => d.Id == selectedDeckId);
@@ -101,6 +149,7 @@ internal static class ArcaneSnapshot
             else index = ((index + diff) % state.Decks.Count + state.Decks.Count) %
                 state.Decks.Count;
             selectedDeckId = state.Decks[index].Id;
+            SaveSelection();
             selected = state.Decks[index];
         }
         NotifyChanged();
@@ -109,8 +158,34 @@ internal static class ArcaneSnapshot
 
     internal static void ResetSelection()
     {
-        lock (Gate) selectedDeckId = "";
+        lock (Gate)
+        {
+            selectedDeckId = "";
+            SaveSelection();
+        }
         NotifyChanged();
+    }
+
+    internal static Deck? Current(State state) =>
+        state.Decks.FirstOrDefault(d =>
+            string.Equals(d.Id, state.ActiveDeckId, StringComparison.OrdinalIgnoreCase));
+
+    internal static bool OpenApplication()
+    {
+        string path = Read().AppPath;
+        if (!Path.IsPathFullyQualified(path) ||
+            !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(path)) return false;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+            {
+                UseShellExecute = true
+            });
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+            or IOException or InvalidOperationException) { return false; }
     }
 
     internal static void RequestRefresh()
