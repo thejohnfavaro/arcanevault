@@ -1,0 +1,9 @@
+type: plugin4
+name: ArcaneVaultDashboard
+displayName: Arcane Vault Dashboard
+description: Modular deck, rank, collection and physical-set dashboard.
+pluginFileName: ArcaneVaultDashboardPlugin.dll
+version: 1.0.0
+author: Arcane Vault
+minimumLoupedeckVersion: 6.4
+pluginFolderWin: bin
