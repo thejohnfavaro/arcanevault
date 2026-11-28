@@ -12,9 +12,12 @@ internal static class ArcaneSnapshot
 {
     internal sealed record Deck(string Id, string Name, int Wins, int Losses, string Format,
         string ImagePath);
+    internal sealed record SetProgress(string Code, string Name, int Owned, int Total);
     internal sealed record State(IReadOnlyList<Deck> Decks, string Rank, string Value,
         string Updated, string Status, string ActiveDeckId = "", string SyncStatus = "—",
-        string RecentMatch = "—", string AppPath = "");
+        string RecentMatch = "—", string AppPath = "",
+        string LimitedRank = "—", IReadOnlyList<SetProgress>? Sets = null,
+        int SetsOwned = 0, int SetsTotal = 0, DateTimeOffset? SeasonEnd = null);
 
     private static string Root => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -26,6 +29,11 @@ internal static class ArcaneSnapshot
     private static string selectedDeckId = "";
     private static State? lastGood;
     private static bool selectionLoaded;
+    private static string selectedSetCode = "";
+    internal static string SelectedSetCode
+    {
+        get { lock(Gate) { LoadSelection(); return selectedSetCode; } }
+    }
     private static string SelectionPath => Path.Combine(Root, "loupedeck-selection.json");
 
     private static void LoadSelection()
@@ -37,6 +45,7 @@ internal static class ArcaneSnapshot
             if (!File.Exists(SelectionPath) || new FileInfo(SelectionPath).Length > 4096) return;
             using var doc = JsonDocument.Parse(File.ReadAllText(SelectionPath));
             selectedDeckId = GetString(doc.RootElement, "deckId");
+            selectedSetCode = GetString(doc.RootElement, "setCode");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or JsonException or ArgumentException) { }
@@ -48,7 +57,7 @@ internal static class ArcaneSnapshot
         {
             Directory.CreateDirectory(Root);
             string stage = SelectionPath + ".tmp";
-            File.WriteAllText(stage, JsonSerializer.Serialize(new { deckId = selectedDeckId }));
+            File.WriteAllText(stage, JsonSerializer.Serialize(new { deckId = selectedDeckId, setCode = selectedSetCode }));
             File.Move(stage, SelectionPath, true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -104,9 +113,41 @@ internal static class ArcaneSnapshot
                 if (outcome.Length > 0) recent = outcome.ToUpperInvariant() +
                     (deckName.Length > 0 ? " · " + deckName : "");
             }
+            string limited = "—";
+            if (root.TryGetProperty("rank", out var rr) && rr.ValueKind == JsonValueKind.Object)
+            {
+                var tier = GetString(rr, "limitedClass");
+                int division = GetInt(rr, "limitedLevel");
+                if (tier.Length > 0) limited = tier + (division > 0 ? " " + division : "");
+            }
+            var sets = new List<SetProgress>();
+            int ownedSlots = 0, totalSlots = 0;
+            if (root.TryGetProperty("setProgress", out var progress) &&
+                progress.ValueKind == JsonValueKind.Object)
+            {
+                ownedSlots = GetInt(progress, "ownedSlots");
+                totalSlots = GetInt(progress, "totalSlots");
+                if (progress.TryGetProperty("sets", out var setList) &&
+                    setList.ValueKind == JsonValueKind.Array)
+                    foreach (var set in setList.EnumerateArray().Take(2000))
+                    {
+                        var code = GetString(set, "code");
+                        var name = GetString(set, "name");
+                        int owned = GetInt(set, "owned"), total = GetInt(set, "total");
+                        if (code.Length > 0 && owned > 0 && total > 0)
+                            sets.Add(new SetProgress(code, name, owned, total));
+                    }
+            }
+            DateTimeOffset? seasonEnd = null;
+            if (root.TryGetProperty("season", out var season) &&
+                DateTimeOffset.TryParse(GetString(season, "endsUtc"),
+                    out var end) && end > DateTimeOffset.UtcNow &&
+                end < DateTimeOffset.UtcNow.AddDays(65))
+                seasonEnd = end;
             var state = new State(decks, rank, value, GetString(root, "publishedUtc"),
                 "Connected", GetString(root, "activeDeckId"),
-                sync.Length > 0 ? sync : "—", recent, GetString(root, "appPath"));
+                sync.Length > 0 ? sync : "—", recent, GetString(root, "appPath"),
+                limited, sets, ownedSlots, totalSlots, seasonEnd);
             lastGood = state;
             return state;
         }
@@ -161,6 +202,44 @@ internal static class ArcaneSnapshot
         lock (Gate)
         {
             selectedDeckId = "";
+            SaveSelection();
+        }
+        NotifyChanged();
+    }
+
+    internal static SetProgress? SelectedSet(State state)
+    {
+        lock (Gate)
+        {
+            LoadSelection();
+            var choices = state.Sets ?? [];
+            return choices.FirstOrDefault(x =>
+                string.Equals(x.Code, selectedSetCode, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    internal static void MoveSet(int diff)
+    {
+        var state = Read();
+        var choices = state.Sets ?? [];
+        if (choices.Count == 0) return;
+        lock (Gate)
+        {
+            LoadSelection();
+            int index = choices.ToList().FindIndex(x =>
+                string.Equals(x.Code, selectedSetCode, StringComparison.OrdinalIgnoreCase));
+            index = index < 0 ? 0 : ((index + diff) % choices.Count + choices.Count) % choices.Count;
+            selectedSetCode = choices[index].Code;
+            SaveSelection();
+        }
+        NotifyChanged();
+    }
+
+    internal static void ResetSet()
+    {
+        lock (Gate)
+        {
+            selectedSetCode = "";
             SaveSelection();
         }
         NotifyChanged();
