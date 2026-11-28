@@ -43,7 +43,8 @@ The plugin uses native Logi touch-key tile text rendering. Cropped card-art back
 2. Run Arcane Vault Windows once so `%LOCALAPPDATA%\ArcaneVault\streamdeck.json` exists.
 3. Get the numbered `ArcaneVaultRazer_0_2_0.lplug4` from the **Loupedeck v0.2.0** GitHub release.
 4. Open the `.lplug4` with the Loupedeck installer, then assign the touch actions and dials under **Arcane Vault**.
-5. If a metric reads “—”, verify that Arcane Vault has actually exported it. The plugin does not guess rank, set ownership, or match results.
+5. If a metric reads “—”, verify that Arcane Vault has actually exported it.
+6. If no Arcane Vault actions appear, enable the plugin in the Loupedeck software's **Show and Hide Plugins** controls. The plugin does not guess rank, set ownership, or match results.
 
 ### Building from source
 
