@@ -24,6 +24,7 @@ public sealed class NativeDeckPlaytestWindow : Window
     private ListBox? landList;
     private readonly Dictionary<string,bool> landTypes = new(StringComparer.OrdinalIgnoreCase);
     private readonly TextBox tokenName = new() { Text = "Creature Token", Width = 135, Height = 30, Margin = new Thickness(0, 0, 7, 5) };
+    private readonly ComboBox tokenCount = new() { Width = 56, Height = 30, Margin = new Thickness(0, 0, 7, 5) };
     private readonly TextBlock message = new();
     private readonly ComboBox destination = new();
     private int? selectedId;
@@ -109,6 +110,12 @@ public sealed class NativeDeckPlaytestWindow : Window
             else Refresh("Nothing to undo");
         });
 
+        var lifeControls = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
+        header.Children.Add(lifeControls);
+        AddButton(lifeControls, "Life -5", () => ChangeLife(-5));
+        AddButton(lifeControls, "Life -1", () => ChangeLife(-1));
+        AddButton(lifeControls, "Life +1", () => ChangeLife(1));
+        AddButton(lifeControls, "Life +5", () => ChangeLife(5));
         summary.Foreground = AccentBrush;
         summary.FontWeight = FontWeights.SemiBold;
         summary.Margin = new Thickness(0, 12, 0, 5);
@@ -132,8 +139,16 @@ public sealed class NativeDeckPlaytestWindow : Window
         moves.Children.Add(destination);
         AddButton(moves, "Move card", MoveSelected);
         moves.Children.Add(tokenName);
+        tokenCount.ItemsSource = Enumerable.Range(1, 10).ToArray();
+        tokenCount.SelectedItem = 1;
+        moves.Children.Add(tokenCount);
         AddButton(moves, "Create token", () => Execute(() =>
-            session.CreateTokens(tokenName.Text), "Token created"));
+            session.CreateTokens(tokenName.Text, (int)(tokenCount.SelectedItem ?? 1)),
+            "Token created"));
+        AddButton(moves, "+1/+1", () => ChangeSelectedCounters(1));
+        AddButton(moves, "-1/-1", () => ChangeSelectedCounters(-1));
+        AddButton(moves, "Move left", () => ReorderSelected(-1));
+        AddButton(moves, "Move right", () => ReorderSelected(1));
         AddButton(moves, "Tap / untap", () =>
             Execute(() =>
             {
@@ -358,10 +373,47 @@ public sealed class NativeDeckPlaytestWindow : Window
                 BorderThickness = new Thickness(0),
                 SelectionMode = SelectionMode.Single,
                 ItemTemplate = CardTileTemplate(),
-                AllowDrop = true
+                AllowDrop = true,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            list.DragOver += AcceptCardDrag;
+            if (zone == NativeDeckPlaytest.Zone.Battlefield)
+            {
+                var wrap = new FrameworkElementFactory(typeof(WrapPanel));
+                wrap.SetValue(WrapPanel.OrientationProperty, Orientation.Horizontal);
+                list.ItemsPanel = new ItemsPanelTemplate(wrap);
+            }
+                        list.DragOver += AcceptCardDrag;
             list.Drop += (_, e) => DropCard(e, zone);
+            list.ContextMenu = new ContextMenu();
+            void ContextAction(string caption, Action<NativeDeckPlaytest.Card> action)
+            {
+                var menu = new MenuItem { Header = caption };
+                menu.Click += (_, _) =>
+                {
+                    if (list.SelectedItem is NativeDeckPlaytest.Card card)
+                        Execute(() => action(card), caption);
+                };
+                list.ContextMenu.Items.Add(menu);
+            }
+            if (zone == NativeDeckPlaytest.Zone.Battlefield)
+            {
+                ContextAction("Tap / untap", c => session.ToggleTap(c.Id));
+                ContextAction("Add +1/+1 counter", c => session.ChangeCounters(c.Id, 1));
+                ContextAction("Remove +1/+1 counter", c => session.ChangeCounters(c.Id, -1));
+                ContextAction("Move left", c => session.ReorderBattlefield(c.Id, -1));
+                ContextAction("Move right", c => session.ReorderBattlefield(c.Id, 1));
+            }
+            ContextAction("Move to hand", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Hand));
+            ContextAction("Move to battlefield", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Battlefield));
+            ContextAction("Move to graveyard", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Graveyard));
+            ContextAction("Move to exile", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Exile));
+            ContextAction("Put on library", c => session.Move(c.Id, zone, NativeDeckPlaytest.Zone.Library));
+            list.PreviewMouseRightButtonDown += (_, e) =>
+            {
+                if (ItemsControl.ContainerFromElement(list, e.OriginalSource as DependencyObject)
+                    is ListBoxItem item)
+                    list.SelectedItem = item.DataContext;
+            };
             list.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(list);
             list.PreviewMouseMove += (_, e) => StartCardDrag(list, e, zone);
             list.MouseDoubleClick += (_, _) =>
@@ -443,6 +495,25 @@ public sealed class NativeDeckPlaytestWindow : Window
         }
     }
 
+    private void ChangeLife(int delta) =>
+        Execute(() => session.ChangeLife(delta), "Life updated");
+
+    private void ChangeSelectedCounters(int delta) =>
+        Execute(() =>
+        {
+            if (selectedZone != NativeDeckPlaytest.Zone.Battlefield || selectedId is null)
+                throw new InvalidOperationException("Select a battlefield card.");
+            session.ChangeCounters(selectedId.Value, delta);
+        }, "Counters updated");
+
+    private void ReorderSelected(int direction) =>
+        Execute(() =>
+        {
+            if (selectedZone != NativeDeckPlaytest.Zone.Battlefield || selectedId is null)
+                throw new InvalidOperationException("Select a battlefield card.");
+            session.ReorderBattlefield(selectedId.Value, direction);
+        }, "Battlefield order updated");
+
     private void MoveSelected() => Execute(() =>
     {
         if (selectedId is null || selectedZone is null)
@@ -479,7 +550,7 @@ public sealed class NativeDeckPlaytestWindow : Window
             }
         }
         finally { refreshing = false; }
-        summary.Text = $"Turn {session.Turn}   ·   Library {session.Count(NativeDeckPlaytest.Zone.Library)}" +
+        summary.Text = $"Life {session.Life}   ·   Turn {session.Turn}   ·   Library {session.Count(NativeDeckPlaytest.Zone.Library)}" +
             $"   ·   Hand {session.Count(NativeDeckPlaytest.Zone.Hand)}" +
             $"   ·   Mulligans {session.Mulligans}" +
             (session.BottomRemaining > 0 ? $"   ·   Bottom {session.BottomRemaining} more" : "");
