@@ -14,4 +14,6 @@ The plugin reads `%LOCALAPPDATA%\ArcaneVault\streamdeck.json` and persists only 
 
 **Build:** `dotnet build integrations/LoupedeckDashboard/ArcaneVaultDashboard.csproj -c Release`. Windows CI also packs and verifies the numbered installer with the official Logi Plugin Tool.
 
+**Troubleshooting:** if the installer reports a generic failure, use Loupedeck's Troubleshooter to collect installation logs. Include the installed Loupedeck software version and which numbered `.lplug4` you attempted. Do not uninstall or downgrade your working controller setup just to test this release.
+
 **Note:** package verification is not the same as device installation. To confirm the new plugin resolves the previous generic installation failure, install and test it with the original Razer Stream Controller using Loupedeck 6.4.1.364.
