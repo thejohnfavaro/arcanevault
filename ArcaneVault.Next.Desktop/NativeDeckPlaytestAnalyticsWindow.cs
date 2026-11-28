@@ -52,11 +52,11 @@ public sealed class NativeDeckPlaytestAnalyticsWindow : Window
         });
         var actions = new WrapPanel { Margin = new Thickness(0,0,0,12) };
         layout.Children.Add(actions);
-        var refresh = new Button { Content = "Refresh", Padding = new Thickness(12,6),
+        var refresh = new Button { Content = "Refresh", Padding = new Thickness(12,6,12,6),
             Margin = new Thickness(0,0,8,0) };
         refresh.Click += (_, _) => RefreshReport();
         actions.Children.Add(refresh);
-        var export = new Button { Content = "Export CSV", Padding = new Thickness(12,6) };
+        var export = new Button { Content = "Export CSV", Padding = new Thickness(12,6,12,6) };
         export.Click += (_, _) => Export();
         actions.Children.Add(export);
         summary.FontSize = 14;
