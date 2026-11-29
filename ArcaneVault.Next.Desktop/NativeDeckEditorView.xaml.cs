@@ -559,6 +559,7 @@ public partial class NativeDeckEditorView : UserControl
             ApplyManaBalance(automatic: true);
         Dispatcher.BeginInvoke(new Action(RefreshDeckCoverCandidates));
         InvalidateAnalytics();
+        ScheduleRequiredTokensRefresh();
         if (edhLabCommander is not null && edhCatalog is not null)
             ScheduleEdhAnalysis();
         else
@@ -2222,6 +2223,7 @@ public partial class NativeDeckEditorView : UserControl
             await LoadProxyCoverageAsync();
         };
         MainboardModes.SelectedItem = MainboardTextTab;
+        Loaded += (_, _) => ScheduleRequiredTokensRefresh(immediate: true);
         // Cleanup is explicit on Save/Discard; switching workspace tabs must
         // not destroy an unfinished draft.
         /*Closed += (_, _) =>
@@ -2251,6 +2253,7 @@ public partial class NativeDeckEditorView : UserControl
             DeckNameBox.Text = selected.Name;
             CommanderBox.Text = selected.Commander;
             MainboardBox.Text = selected.MainboardText;
+            RequiredTokenNotesBox.Text = selected.RequiredTokenNotes;
             StatusText.Text = $"Editing saved deck: {selected.EntryCount:N0} entries, " +
                 $"{selected.TotalCopies:N0} mainboard copies and {selected.Revisions:N0} revisions. " +
                 "The prior deck is appended to its revision history before changes are committed.";
@@ -2535,7 +2538,8 @@ public partial class NativeDeckEditorView : UserControl
                     commanderDisplayPrintId: UsesCommanderZone(format) ? commanderPrintingChoice : "",
                     deckCoverMode: selectedCoverMode,
                     deckCoverCardName: selectedCoverCard,
-                    deckCoverPrintingId: selectedCoverPrinting);
+                    deckCoverPrintingId: selectedCoverPrinting,
+                    requiredTokenNotes: RequiredTokenNotesBox.Text);
                 string? matchWarning = null;
                 if (uniqueOldName)
                 {
