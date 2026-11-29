@@ -189,6 +189,52 @@ internal static class NativeDeckPlaytestChecks
         Must(analytics.HasConsistentCards(),
              "Instrumenting the playtester must not change deck card conservation.");
 
+        // Baselines are portable aggregates, not player decklists or collection data.
+        var baselineTrial = new NativeDeckPlaytest("10 Island\n10 Opt", null,
+            "Arena Standard", seed: 27);
+        var baseline = baselineTrial.CaptureConsistency("Baseline", "Arena Standard",
+            name => name == "Island");
+        Must(baseline.DeckCards == 20 && baseline.DeckLands == 10 &&
+             baseline.Trials == 1 && baseline.OpeningHands == 1 &&
+             baseline.Schema == NativeDeckPlaytest.ComparisonSchema,
+             "A baseline must include deck-land totals and current trial observations.");
+        NativeDeckPlaytest.ValidateConsistency(baseline);
+        var revisedTrial = new NativeDeckPlaytest("12 Island\n8 Opt", null,
+            "Arena Standard", seed: 27);
+        revisedTrial.NextTurn();
+        revisedTrial.NextTurn();
+        var revised = revisedTrial.CaptureConsistency("Revision", "Arena Standard",
+            name => name == "Island");
+        var diff = NativeDeckPlaytest.CompareConsistency(baseline, revised);
+        Must(diff.Rows.Any(x => x.Metric == "Mainboard lands" &&
+             x.Baseline == "10/20" && x.Candidate == "12/20") &&
+             diff.Rows.Any(x => x.Metric == "Three land plays by turn 3" &&
+             x.Difference == "—") &&
+             diff.OpeningAssessment.Contains("Fewer than 10") &&
+             diff.ConfidenceNote.Contains("not a controlled test"),
+             "Comparisons must show grounded counts and warn about insufficient samples.");
+        bool rejected = false;
+        try { NativeDeckPlaytest.ValidateConsistency(baseline with
+            { ZeroLandOpenings = 1000 }); }
+        catch (InvalidDataException) { rejected = true; }
+        Must(rejected, "Invalid or forged baseline counts must be rejected.");
+        rejected = false;
+        try { NativeDeckPlaytest.ValidateConsistency(baseline with
+            { Schema = "unsupported-baseline-v8" }); }
+        catch (InvalidDataException) { rejected = true; }
+        Must(rejected, "Unknown baseline formats must be rejected.");
+        string encoded = System.Text.Json.JsonSerializer.Serialize(baseline);
+        var decoded = System.Text.Json.JsonSerializer.Deserialize<
+            NativeDeckPlaytest.ConsistencySnapshot>(encoded);
+        NativeDeckPlaytest.ValidateConsistency(decoded);
+        Must(decoded!.DeckLands == 10 && !encoded.Contains("Island") &&
+             !encoded.Contains("Opt"), 
+             "Saved baseline must round-trip without individual card names.");
+        var differentFormat = revised with { Format = "Commander" };
+        Must(NativeDeckPlaytest.CompareConsistency(baseline, differentFormat)
+            .OpeningAssessment.Contains("Different deck formats"),
+            "Different deck formats must never be presented as directly comparable.");
+
         var standard = new NativeDeckPlaytest("10 Island", null, "Arena Standard", seed: 1);
         Must(standard.Life == 20 &&
              standard.Count(NativeDeckPlaytest.Zone.Command) == 0 &&
