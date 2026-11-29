@@ -135,8 +135,10 @@ public sealed partial class NativeDeckPlaytest
                         ? "More zero-land openers observed in the revised draft."
                         : "Zero-land opener rate was unchanged in these samples.";
 
-        string turnAssessment = baseline.TrialsReachingTurnThree < 10 ||
-            candidate.TrialsReachingTurnThree < 10
+        string turnAssessment = !comparableFormat
+            ? "Different deck formats: early land-play rates are not directly comparable."
+            : baseline.TrialsReachingTurnThree < 10 ||
+              candidate.TrialsReachingTurnThree < 10
             ? "Need at least 10 turn-three trials per version to compare early land-play trends."
             : Percent(candidate.TrialsWithThreeLandPlaysByTurnThree,
                 candidate.TrialsReachingTurnThree) >
