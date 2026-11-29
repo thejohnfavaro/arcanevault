@@ -35,6 +35,8 @@ public sealed class NativeDeckPlaytestWindow : Window
     private NativeDeckPlaytest.Zone? selectedZone;
     private bool refreshing;
     private readonly string? catalogPath;
+    private readonly string deckLabel;
+    private readonly string deckFormat;
     private readonly bool arenaArtwork;
     private readonly CancellationTokenSource artLifetime = new();
     private readonly SemaphoreSlim artGate = new(3, 3);
@@ -52,6 +54,8 @@ public sealed class NativeDeckPlaytestWindow : Window
         string? format, string? localCatalogPath = null)
     {
         catalogPath = localCatalogPath;
+        deckLabel = string.IsNullOrWhiteSpace(deckName) ? "Draft" : deckName;
+        deckFormat = format ?? "Unspecified";
         arenaArtwork = string.Equals(format?.Trim(), "Arena Brawl", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(format?.Trim(), "Arena Standard", StringComparison.OrdinalIgnoreCase);
         Closed += (_, _) => artLifetime.Cancel();
@@ -571,7 +575,8 @@ public sealed class NativeDeckPlaytestWindow : Window
         bool IsLandByName(string name) => IsLand(new NativeDeckPlaytest.Card(0, name));
         var window = new NativeDeckPlaytestAnalyticsWindow(
             () => session.Analyze(IsLandByName),
-            () => session.AnalyticsCsv(IsLandByName))
+            () => session.AnalyticsCsv(IsLandByName),
+            () => session.CaptureConsistency(deckLabel, deckFormat, IsLandByName))
         {
             Owner = this
         };
