@@ -429,6 +429,59 @@
                             </StackPanel>
                         </Grid>
                     </TabItem>
+                    <TabItem x:Name="RequiredTokensTab" Header="Tokens"
+                             Style="{StaticResource VaultDeckTabStyle}">
+                        <Grid Margin="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="110"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                                <Button Content="Refresh" DockPanel.Dock="Right" Width="82"
+                                        Click="OnRequiredTokensRefreshClicked"/>
+                                <TextBlock x:Name="RequiredTokensStatus" Text="Scan the deck for tokens."
+                                           Foreground="{DynamicResource VaultMuted}"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ListBox x:Name="RequiredTokensList" Grid.Row="1"
+                                     Background="{DynamicResource VaultPanel}"
+                                     Foreground="{DynamicResource VaultText}"
+                                     BorderBrush="{DynamicResource VaultEdgeLift}"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="4,6">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource VaultText}"/>
+                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource VaultMuted}"/>
+                                            <TextBlock Text="{Binding Sources}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource VaultMuted}"/>
+                                            <TextBlock Text="{Binding Warning}" TextWrapping="Wrap"
+                                                       Foreground="#DBB46B"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Grid.Row="2" Text="Custom tokens and quantities"
+                                       FontWeight="SemiBold" Margin="0,10,0,4"
+                                       Foreground="{DynamicResource VaultText}"/>
+                            <TextBlock Grid.Row="3" Text="One per line, e.g. Treasure x5 or Copy token x2. Saved with this deck, not with inventory."
+                                       TextWrapping="Wrap" Margin="0,0,0,4"
+                                       Foreground="{DynamicResource VaultMuted}"/>
+                            <TextBox x:Name="RequiredTokenNotesBox" Grid.Row="4"
+                                     TextChanged="OnRequiredTokensNotesChanged"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Background="{DynamicResource VaultPanel}"
+                                     Foreground="{DynamicResource VaultText}"
+                                     BorderBrush="{DynamicResource VaultEdgeLift}"
+                                     Padding="8"/>
+                        </Grid>
+                    </TabItem>
                     <TabItem x:Name="MainboardTextTab" Header="Text"
                              Style="{StaticResource VaultDeckTabStyle}">
                         <TextBox x:Name="MainboardBox" TextChanged="OnDraftChanged"
