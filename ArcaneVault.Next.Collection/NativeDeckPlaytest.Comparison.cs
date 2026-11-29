@@ -105,7 +105,7 @@ public sealed partial class NativeDeckPlaytest
             Rate("Five-plus-land openers", baseline.FivePlusLandOpenings,
                 baseline.OpeningHands, candidate.FivePlusLandOpenings,
                 candidate.OpeningHands),
-            new("Average kept-hand lands",
+            new("Average lands in final seven (pre-bottom)",
                 (baseline.AverageKeptLandsTimes100 / 100.0).ToString("F2",
                     System.Globalization.CultureInfo.InvariantCulture),
                 (candidate.AverageKeptLandsTimes100 / 100.0).ToString("F2",
