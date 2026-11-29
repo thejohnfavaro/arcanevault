@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 
 namespace ArcaneVault.Next.Collection;
 
@@ -26,6 +27,37 @@ public static class NativeDeckRequiredTokens
     private static readonly Regex Stats = new(
         @"\b(?<pt>\d+/\d+|X/X)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Resolve deck card names against a previously synchronized local catalog.
+    /// Uses read-only SQLite and reports unresolved entries rather than guessing.
+    /// </summary>
+    public static (IReadOnlyList<TokenNeed> Tokens, IReadOnlyList<string> Missing)
+        AnalyzeCatalog(string catalogPath, IEnumerable<(string Name, int Quantity)> deck)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogPath);
+        ArgumentNullException.ThrowIfNull(deck);
+        var found = new List<CardOracle>();
+        var missing = new List<string>();
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = catalogPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+        }.ToString());
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT oracle FROM cards WHERE name = $name COLLATE NOCASE LIMIT 1";
+        var parameter = cmd.Parameters.Add("$name", SqliteType.Text);
+        foreach (var (raw, qty) in deck)
+        {
+            if (qty <= 0 || string.IsNullOrWhiteSpace(raw)) continue;
+            string name = Regex.Replace(raw.Trim(), @"\s+\([A-Z0-9]{2,8}\)\s+\S+$", "");
+            parameter.Value = name;
+            string? oracle = cmd.ExecuteScalar() as string;
+            if (oracle is null) missing.Add(raw);
+            else found.Add(new CardOracle(raw, oracle, qty));
+        }
+        return (Analyze(found), missing);
+    }
 
     public static IReadOnlyList<TokenNeed> Analyze(IEnumerable<CardOracle> cards)
     {
