@@ -151,7 +151,7 @@ public sealed class NativeDeckPlaytestAnalyticsWindow : Window
             $"Trials: {r.Games}   ·   Current turn: {r.CurrentTurn}   ·   Mulligans: {r.Mulligans}\n" +
             $"Opening hands sampled: {r.OpeningHands}\n" +
             $"Zero-land openers: {r.ZeroLandOpenings}   ·   5+ land openers: {r.HighLandOpenings}\n" +
-            $"Average lands in kept hands: {r.AverageKeptLands:F2}\n" +
+            $"Average lands in final seven (before bottoming): {r.AverageKeptLands:F2}\n" +
             $"Current kept opener: {r.CurrentOpeningLands} land(s)\n" +
             $"Current trial: {r.CurrentLandsPlayed} land plays · {r.CurrentLandDraws} land draws\n" +
             $"Battlefield: {r.CurrentLandOnBattlefield} lands · {r.CurrentUntappedLands} untapped\n" +
