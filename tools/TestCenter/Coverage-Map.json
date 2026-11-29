@@ -12,11 +12,12 @@
         "native-deck-owned-picker",
         "native-deck-preflight",
         "native-format-legality",
-        "native-deck-interchange"
+        "native-deck-interchange",
+        "native-required-tokens"
       ],
-      "evidence": "Saved deck edits, copy limits, format preflight, import/export.",
-      "manual_check": "Open saved and EDH Lab editors; change test draft, undo, verify save and card counts.",
-      "gap": "Undo/redo and WPF input focus are not demonstrated by headless tests."
+      "evidence": "Saved deck edits, copy limits, format preflight, import/export. Required-token Oracle detection and deck-specific token notes.",
+      "manual_check": "Open saved and EDH Lab editors; change test draft, undo, verify save and card counts. Open Required Tokens tab; inspect sourced tokens, edit notes, save/reopen; verify ownership unchanged.",
+      "gap": "Undo/redo and WPF input focus are not demonstrated by headless tests. Token image selection and quantities are not yet automated."
     },
     {
       "id": "system-02",
