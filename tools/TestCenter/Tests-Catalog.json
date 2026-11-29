@@ -165,6 +165,13 @@
       "manual": false
     },
     {
+      "id": "native-required-tokens",
+      "label": "Deck token requirements are detected without modifying ownership",
+      "category": "Deck editor & EDH Lab",
+      "kind": "native-suite",
+      "manual": false
+    },
+    {
       "id": "native-deck-owned-picker",
       "label": "Deck card selection follows ownership rules",
       "category": "Deck editor & EDH Lab",
