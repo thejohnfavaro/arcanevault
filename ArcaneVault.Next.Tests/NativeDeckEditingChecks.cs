@@ -97,6 +97,34 @@ internal static class NativeDeckEditingChecks
              list[0].Editable && list[1].Editable,
              "Existing deck library metadata did not survive reading the native workspace.");
 
+        // Token notes are deck metadata only: no physical or Arena card may move.
+        string tokensPath = Path.Combine(work, "native-token-notes.sqlite");
+        var tokensInitial = NativeWorkspace.ImportNewBytes(source, "tokens-fixture", tokensPath);
+        var tokensSelected = NativeWorkspaceSafety.ListDecks(tokensPath)[0];
+        var tokensSaved = NativeWorkspaceSafety.SaveDeck(tokensPath,
+            tokensSelected.Name, tokensSelected.Commander,
+            tokensSelected.MainboardText, tokensSelected,
+            tokensInitial.BackupSha256, requiredTokenNotes: "Thopter x4\nTreasure x3");
+        var tokensReopened = NativeWorkspaceSafety.ListDecks(tokensPath)[0];
+        Must(tokensReopened.RequiredTokenNotes == "Thopter x4\nTreasure x3" &&
+             tokensReopened.Revisions == tokensSelected.Revisions + 1 &&
+             tokensSaved.Current.Collection.PhysicalCopies == tokensInitial.Collection.PhysicalCopies &&
+             tokensSaved.Current.Collection.ArenaCopies == tokensInitial.Collection.ArenaCopies,
+            "Token notes must survive a verified save without modifying inventory.");
+        Reject(() => NativeWorkspaceSafety.SaveDeck(tokensPath,
+            tokensReopened.Name, tokensReopened.Commander,
+            tokensReopened.MainboardText, tokensReopened,
+            tokensSaved.Current.BackupSha256,
+            requiredTokenNotes: tokensReopened.RequiredTokenNotes));
+        var tokensUpdated = NativeWorkspaceSafety.SaveDeck(tokensPath,
+            tokensReopened.Name, tokensReopened.Commander,
+            tokensReopened.MainboardText, tokensReopened,
+            tokensSaved.Current.BackupSha256, requiredTokenNotes: "Copy token x2");
+        Must(NativeWorkspaceSafety.ListDecks(tokensPath)[0].RequiredTokenNotes ==
+             "Copy token x2" && tokensUpdated.Current.Collection.PhysicalCopies ==
+             tokensInitial.Collection.PhysicalCopies,
+            "Replacing token notes must not change physical ownership.");
+
         // A completed review belongs to the selected saved deck, not a
         // machine-specific UI cache. Verify save, reopen, fingerprint staleness,
         // independent recovery and unchanged ownership/revision history.

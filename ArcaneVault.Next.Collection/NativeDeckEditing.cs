@@ -43,6 +43,7 @@ public static class NativeDeckEditing
               " · Not a final power rating"
             : "";
 
+        public string RequiredTokenNotes { get; init; } = "";
         public string AiReviewMarkdown { get; init; } = "";
         public string AiReviewModel { get; init; } = "";
         public string AiReviewMode { get; init; } = "";
@@ -276,6 +277,7 @@ public static class NativeDeckEditing
                 AiReviewSavedUtc = priorReview is null ? "" : GetString(priorReview, "savedUtc"),
                 AiReviewStale = savedMarkdown.Length > 0 &&
                     !string.Equals(storedFingerprint, actualFingerprint, StringComparison.Ordinal),
+                RequiredTokenNotes = GetString(deck, "requiredTokenNotes"),
                 ArenaDeckId = GetString(deck, "arenaDeckId"),
                 DeckCoverMode = GetString(deck, "deckCoverMode").Equals("Custom",
                     StringComparison.OrdinalIgnoreCase) ? "Custom" : "Auto",
@@ -434,9 +436,13 @@ public static class NativeDeckEditing
         IReadOnlyDictionary<string, string>? displayPrintIds = null,
         string? commanderDisplayPrintId = null,
         string? deckCoverMode = null, string? deckCoverCardName = null,
-        string? deckCoverPrintingId = null)
+        string? deckCoverPrintingId = null,
+        string? requiredTokenNotes = null)
     {
         ArgumentNullException.ThrowIfNull(backup);
+        if (requiredTokenNotes is not null && (requiredTokenNotes.Length > 8000 ||
+            requiredTokenNotes.Contains('\0')))
+            throw new InvalidDataException("Required token notes must be under 8,000 characters.");
         string safeName = CheckedText(name, nameof(name), 120, true);
         string safeCommander = CheckedText(commander, nameof(commander), 255, false);
         string safeFormat = CheckedText(format ?? selected?.Format ??
@@ -519,7 +525,8 @@ public static class NativeDeckEditing
                 ["tags"] = new JsonArray(),
                 ["coverCard"] = "",
                 ["revisions"] = new JsonArray(),
-                ["bracketAssessment"] = BracketMetadata(safeFormat, safeCommander, entries)
+                ["bracketAssessment"] = BracketMetadata(safeFormat, safeCommander, entries),
+                ["requiredTokenNotes"] = requiredTokenNotes ?? ""
             });
             expectedCount++;
         }
@@ -540,6 +547,8 @@ public static class NativeDeckEditing
                 parsedOld.Format == safeFormat &&
                 parsedOld.Folder == safeFolder &&
                 parsedOld.Favorite == safeFavorite &&
+                (requiredTokenNotes is null ||
+                 parsedOld.RequiredTokenNotes == requiredTokenNotes) &&
                 (displayPrintIds is null ||
                  SamePrintingMap(parsedOld.EntryPrintingIds, displayPrintIds)) &&
                 (commanderDisplayPrintId is null ||
@@ -581,6 +590,8 @@ public static class NativeDeckEditing
             row["entries"] = WithDisplayPrints(
                 EntriesForSave(entries, previousEntries), displayPrintIds);
             row["bracketAssessment"] = BracketMetadata(safeFormat, safeCommander, entries);
+            if (requiredTokenNotes is not null)
+                row["requiredTokenNotes"] = requiredTokenNotes;
             row["updated"] = DateTimeOffset.UtcNow.ToString("O");
         }
 

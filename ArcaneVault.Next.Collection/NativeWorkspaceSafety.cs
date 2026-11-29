@@ -763,7 +763,8 @@ public static class NativeWorkspaceSafety
         IReadOnlyDictionary<string, string>? displayPrintIds = null,
         string? commanderDisplayPrintId = null,
         string? deckCoverMode = null, string? deckCoverCardName = null,
-        string? deckCoverPrintingId = null)
+        string? deckCoverPrintingId = null,
+        string? requiredTokenNotes = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedCurrentBackupSha);
         lock (UpdateGate)
@@ -774,7 +775,8 @@ public static class NativeWorkspaceSafety
             var changed = NativeDeckEditing.Save(ReadPreservedBackup(path),
                 name, commander, mainboard, selected, format, folder, favorite,
                 displayPrintIds, commanderDisplayPrintId,
-                deckCoverMode, deckCoverCardName, deckCoverPrintingId);
+                deckCoverMode, deckCoverCardName, deckCoverPrintingId,
+                requiredTokenNotes);
             cancellation.ThrowIfCancellationRequested();
             return Refresh(path, changed, "native-deck-library-save",
                 expectedCurrentBackupSha, cancellation);
