@@ -110,7 +110,7 @@ public sealed partial class NativeDeckPlaytest
             "Opening hands," + report.OpeningHands,
             "Zero-land openers," + report.ZeroLandOpenings,
             "Five-plus land openers," + report.HighLandOpenings,
-            "Average kept-hand lands," + report.AverageKeptLands.ToString("F2",
+            "Average lands in final seven (pre-bottom)," + report.AverageKeptLands.ToString("F2",
                 System.Globalization.CultureInfo.InvariantCulture),
             "Turn-three trials," + report.TrialsReachingTurnThree,
             "Three land plays by turn three," + report.TrialsWithThreeLandPlaysByTurnThree,
