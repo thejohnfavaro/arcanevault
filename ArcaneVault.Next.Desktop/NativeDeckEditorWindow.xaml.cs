@@ -558,6 +558,7 @@ public partial class NativeDeckEditorWindow : Window
             ApplyManaBalance(automatic: true);
         Dispatcher.BeginInvoke(new Action(RefreshDeckCoverCandidates));
         InvalidateAnalytics();
+        ScheduleRequiredTokensRefresh();
         if (edhLabCommander is not null && edhCatalog is not null)
             ScheduleEdhAnalysis();
         else
@@ -2130,9 +2131,11 @@ public partial class NativeDeckEditorWindow : Window
         // rewrite the deck, own an official printing or fetch any price.
         Loaded += async (_, _) => await LoadProxyCoverageAsync();
         MainboardModes.SelectedItem = MainboardTextTab;
+        Loaded += (_, _) => ScheduleRequiredTokensRefresh(immediate: true);
         Closed += (_, _) =>
         {
             edhAnalysisTimer?.Stop();
+            requiredTokensTimer?.Stop();
             previewVersion++;
             previewRequest?.Cancel();
             chainArtworkRequest?.Cancel();
@@ -2157,6 +2160,7 @@ public partial class NativeDeckEditorWindow : Window
             DeckNameBox.Text = selected.Name;
             CommanderBox.Text = selected.Commander;
             MainboardBox.Text = selected.MainboardText;
+            RequiredTokenNotesBox.Text = selected.RequiredTokenNotes;
             StatusText.Text = $"Editing saved deck: {selected.EntryCount:N0} entries, " +
                 $"{selected.TotalCopies:N0} mainboard copies and {selected.Revisions:N0} revisions. " +
                 "The prior deck is appended to its revision history before changes are committed.";
@@ -2436,7 +2440,8 @@ public partial class NativeDeckEditorWindow : Window
                     commanderDisplayPrintId: UsesCommanderZone(format) ? commanderPrintingChoice : "",
                     deckCoverMode: selectedCoverMode,
                     deckCoverCardName: selectedCoverCard,
-                    deckCoverPrintingId: selectedCoverPrinting);
+                    deckCoverPrintingId: selectedCoverPrinting,
+                    requiredTokenNotes: RequiredTokenNotesBox.Text);
                 string? matchWarning = null;
                 if (uniqueOldName)
                 {
