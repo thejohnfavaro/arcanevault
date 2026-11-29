@@ -97,6 +97,15 @@ internal static class NativeVisualShellChecks
              "Playtest inspector must load verified read-only card details and cancel artwork.");
         var playtestAnalyticsUi = File.ReadAllText(
             Path.Combine(dir, "NativeDeckPlaytestAnalyticsWindow.cs"));
+        foreach (var label in new[]
+        {
+            "EDH Lab · Consistency comparison", "Save this baseline",
+            "Compare to baseline", "Clear comparison",
+            "NativeDeckPlaytest.CompareConsistency", "JsonSerializer.Deserialize",
+            "ValidateConsistency", "64 * 1024"
+        })
+            Must(playtestAnalyticsUi.Contains(label),
+                "EDH Lab must expose explicit safe baseline comparison: " + label);
         Must(playtestAnalyticsUi.Contains("Export CSV") &&
              playtestAnalyticsUi.Contains("RefreshReport()") &&
              playtestAnalyticsUi.Contains("Trials reset with the playtest window") &&
