@@ -44,6 +44,7 @@ var suiteDescriptions = new (string Id, string Description)[] {
     ("native-arena-import", "Arena inventory imports correctly"),
     ("native-scryfall-catalog-sync", "Catalog updates retain data safely"),
     ("native-deck-editing", "Deck edits and saves preserve card contents"),
+    ("native-required-tokens", "Deck token requirements are detected without modifying ownership"),
     ("native-deck-owned-picker", "Deck card selection follows ownership rules"),
     ("native-deck-library-cache", "Saved deck library caches update correctly"),
     ("native-deck-cover-cache", "Deck artwork caches update correctly"),
@@ -281,6 +282,7 @@ try
     RunNamed("native-arena-import", "Arena inventory imports correctly", () => NativeArenaImportChecks.Run(work));
     await RunNamedAsync("native-scryfall-catalog-sync", "Catalog updates retain data safely", () => NativeScryfallCatalogSyncChecks.RunAsync(work));
     RunNamed("native-deck-editing", "Deck edits and saves preserve card contents", () => NativeDeckEditingChecks.Run(work));
+RunNamed("native-required-tokens", "Deck token requirements are detected without modifying ownership", NativeDeckRequiredTokensChecks.Run);
     RunNamed("native-deck-owned-picker", "Deck card selection follows ownership rules", () => NativeDeckOwnedPickerChecks.Run());
     RunNamed("native-deck-library-cache", "Saved deck library caches update correctly", () => NativeDeckLibraryCacheChecks.Run(work));
     RunNamed("native-deck-cover-cache", "Deck artwork caches update correctly", () => NativeDeckCoverCacheChecks.Run(work));
