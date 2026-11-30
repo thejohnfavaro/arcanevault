@@ -67,6 +67,37 @@ internal static class NativeDeckRequiredTokensChecks
              unknown[0].Name.StartsWith("Unidentified", StringComparison.Ordinal) &&
              unknown[0].NeedsReview,
             "genuinely unidentified tokens need an explicit review label");
+        const string MyriadText = "Myriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token that's a copy of this creature that's tapped and attacking that player. Exile the tokens at end of combat.)";
+        var myriadOnly = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Cybermen Squadron", MyriadText)
+        });
+        Must(myriadOnly.Count == 0,
+            "Myriad reminder copies must not appear in required physical tokens");
+
+        var mixed = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Two abilities",
+                MyriadText + "\nCreate a Treasure token."),
+            new NativeDeckRequiredTokens.CardOracle("Mirror Maker",
+                "Create a token that's a copy of target artifact.")
+        });
+        Must(mixed.Count == 2 && mixed.Any(t => t.Name == "Treasure") &&
+             mixed.Any(t => t.Name == "Copy token"),
+            "Myriad must not suppress unrelated token abilities or other copy effects");
+        Must(mixed.Single(t => t.Name == "Copy token").ReviewReason.Contains(
+                "Copies another object", StringComparison.Ordinal),
+            "copy effects must describe why a fixed physical token cannot be selected");
+
+        var referential = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Choice",
+                "Create two of those tokens.")
+        });
+        Must(referential.Count == 1 && referential[0].NeedsReview &&
+             referential[0].ReviewReason.Contains("refers to tokens"),
+            "referential token wording needs a concrete explanation");
+
         Must(NativeDeckRequiredTokens.Analyze(Array.Empty<NativeDeckRequiredTokens.CardOracle>()).Count == 0,
             "empty deck should have no token requirements");
     }
