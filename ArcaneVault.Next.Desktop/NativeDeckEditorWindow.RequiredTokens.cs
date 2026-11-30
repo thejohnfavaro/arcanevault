@@ -9,7 +9,6 @@ public partial class NativeDeckEditorWindow
 {
     private System.Windows.Threading.DispatcherTimer? requiredTokensTimer;
     private int requiredTokensVersion;
-    private bool requiredTokensNotesLoaded;
 
     private sealed record RequiredTokenDisplay(
         string Name, string Description, string Sources, string Warning);
@@ -18,7 +17,21 @@ public partial class NativeDeckEditorWindow
     {
         // Notes stay in the unsaved draft until the normal deck Save.
         // Never update collection ownership or token catalog as a side effect.
+        UpdateRequiredTokensTabVisibility();
     }
+
+    private void UpdateRequiredTokensTabVisibility()
+    {
+        if (RequiredTokensTab is null || RequiredTokenNotesBoxUnavailable()) return;
+        bool hasTokens = RequiredTokensList?.Items.Count > 0;
+        bool hasManual = !string.IsNullOrWhiteSpace(RequiredTokenNotesBox.Text);
+        bool visible = hasTokens || hasManual;
+        RequiredTokensTab.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible && MainboardModes?.SelectedItem == RequiredTokensTab)
+            MainboardModes.SelectedItem = MainboardTextTab;
+    }
+
+    private bool RequiredTokenNotesBoxUnavailable() => RequiredTokenNotesBox is null;
 
     private void OnRequiredTokensRefreshClicked(object sender, RoutedEventArgs e)
         => ScheduleRequiredTokensRefresh(immediate: true);
@@ -64,6 +77,7 @@ public partial class NativeDeckEditorWindow
         {
             RequiredTokensStatus.Text = "Fix the decklist to scan tokens.";
             RequiredTokensList.ItemsSource = null;
+            UpdateRequiredTokensTabVisibility();
             return;
         }
         if (string.IsNullOrWhiteSpace(catalogPath) ||
@@ -83,17 +97,19 @@ public partial class NativeDeckEditorWindow
             RequiredTokensList.ItemsSource = result.Tokens.Select(x =>
                 new RequiredTokenDisplay(x.Name, x.Description,
                     "Created by: " + string.Join(", ", x.CreatedBy),
-                    x.NeedsReview ? "Check token details manually." : "")).ToArray();
+                    x.ReviewReason)).ToArray();
+            UpdateRequiredTokensTabVisibility();
             RequiredTokensStatus.Text = result.Tokens.Count + " token types" +
                 (result.Missing.Count > 0 ?
                     " · " + result.Missing.Count + " cards not found in local catalog" : "") +
-                " · Suggested list; verify unusual effects.";
+                " · Myriad copies omitted.";
         }
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or
             System.IO.IOException or InvalidDataException or ArgumentException)
         {
             if (version != requiredTokensVersion) return;
             RequiredTokensList.ItemsSource = null;
+            UpdateRequiredTokensTabVisibility();
             RequiredTokensStatus.Text = "Token scan unavailable: " + ex.Message;
         }
     }
