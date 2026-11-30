@@ -98,6 +98,44 @@ internal static class NativeDeckRequiredTokensChecks
              referential[0].ReviewReason.Contains("refers to tokens"),
             "referential token wording needs a concrete explanation");
 
+        // Actual Conquest Mission (TRK) Oracle text: the second clause
+        // adjusts quantity of the same Borg token, never adds a second type.
+        var conquest = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Conquest Mission",
+                "Create a 1/1 colorless Borg artifact creature token. If this enchantment has six or more quest counters on it, create two of those tokens instead."),
+            new NativeDeckRequiredTokens.CardOracle("Independent",
+                "Create a 1/1 colorless Borg artifact creature token.")
+        });
+        Must(conquest.Count == 1 && conquest[0].Name == "Borg" &&
+             conquest[0].CreatedBy.Count == 2 && !conquest[0].NeedsReview,
+            "Conquest Mission's 'of those' is another quantity of the same Borg token");
+        var standaloneMyriad = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Cybermen Squadron",
+                "Nonlegendary artifact creatures you control have myriad. (Whenever a creature with myriad attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)"),
+            new NativeDeckRequiredTokens.CardOracle("Myriad and Food",
+                "Creatures you control have myriad. (Whenever a creature with myriad attacks, for each opponent other than defending player, you may create a token that's a copy of that creature that's tapped and attacking. Exile those tokens at end of combat.)\nCreate a Food token.")
+        });
+        Must(standaloneMyriad.Count == 1 && standaloneMyriad[0].Name == "Food" &&
+             standaloneMyriad[0].CreatedBy.SequenceEqual(new[] { "Myriad and Food" }),
+            "Standalone Myriad reminder text must not create Copy token while real token creation survives");
+        var unrelatedReference = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Two distinct types",
+                "Create a Food token. Create a Treasure token. Create two of those tokens instead.")
+        });
+        Must(unrelatedReference.Count == 2 &&
+             unrelatedReference.Any(t => t.Name == "Food") &&
+             unrelatedReference.Any(t => t.Name == "Treasure"),
+            "Contextual references should not produce a third unidentified token");
+        var noAntecedent = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Missing antecedent", "Create two of those tokens.")
+        });
+        Must(noAntecedent.Count == 1 && noAntecedent[0].NeedsReview,
+            "A genuinely absent antecedent should still be visible for review");
+
         Must(NativeDeckRequiredTokens.Analyze(Array.Empty<NativeDeckRequiredTokens.CardOracle>()).Count == 0,
             "empty deck should have no token requirements");
     }
