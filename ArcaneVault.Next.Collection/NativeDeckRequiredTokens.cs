@@ -21,12 +21,37 @@ public static class NativeDeckRequiredTokens
         @"\bcreat(?:e|es)\s+(?<detail>[^.;\r\n]{0,240}?)\btokens?\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    // Myriad creates temporary copies. Those do not have a fixed physical
-    // token identity and are deliberately excluded from the required-token kit.
-    // Only suppress the reminder itself, not other creation abilities on the card.
-    private static readonly Regex MyriadReminder = new(
-        @"\bmyriad\s*\([^)]*\)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    // Myriad reminder text can be attached to the keyword ("myriad (...)")
+    // OR be a separate parenthetical after the card grants myriad
+    // ("creatures have myriad. (Whenever a creature with myriad attacks...)").
+    // Mask complete parentheticals, not the rest of the card's Oracle text.
+    private static string WithoutMyriadReminders(string oracle)
+    {
+        var chars = oracle.ToCharArray();
+        int depth = 0, start = -1;
+        for (int i = 0; i < oracle.Length; i++)
+        {
+            if (oracle[i] == '(')
+            {
+                if (depth++ == 0) start = i;
+            }
+            else if (oracle[i] == ')' && depth > 0 && --depth == 0)
+            {
+                string body = oracle.Substring(start + 1, i - start - 1);
+                string preceding = oracle.Substring(Math.Max(0, start - 24),
+                    Math.Min(24, start));
+                bool myriad = body.Contains("for each opponent other than defending player",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    (body.Contains("creature with myriad attacks", StringComparison.OrdinalIgnoreCase) ||
+                     body.Contains("this creature attacks", StringComparison.OrdinalIgnoreCase) ||
+                     preceding.Contains("myriad", StringComparison.OrdinalIgnoreCase));
+                if (!myriad) continue;
+                for (int j = start; j <= i; j++)
+                    chars[j] = char.IsWhiteSpace(chars[j]) ? chars[j] : ' ';
+            }
+        }
+        return new string(chars);
+    }
 
     private static readonly Regex Known = new(
         @"\b(?<type>Treasure|Clue|Food|Blood|Map|Gold|Powerstone|Junk|Incubator|Role|Shard|Thopter|Servo|Myr|Saproling|Soldier|Zombie|Goblin|Elf|Spirit|Human|Beast|Construct|Phyrexian Mite)\b",
@@ -132,18 +157,23 @@ public static class NativeDeckRequiredTokens
         {
             if (card.Quantity <= 0 || string.IsNullOrWhiteSpace(card.Name) ||
                 string.IsNullOrWhiteSpace(card.Oracle)) continue;
-            var myriadRanges = MyriadReminder.Matches(card.Oracle).Cast<Match>()
-                .Select(x => (Start: x.Index, End: x.Index + x.Length)).ToArray();
-            foreach (Match match in Creation.Matches(card.Oracle))
+            string effectiveOracle = WithoutMyriadReminders(card.Oracle);
+            // Resolve anaphora within the current card, never across cards.
+            // "Create two of those tokens instead" modifies a previously
+            // specified token rather than introducing a second physical type.
+            bool hasAntecedent = false;
+            foreach (Match match in Creation.Matches(effectiveOracle))
             {
-                if (myriadRanges.Any(x => match.Index >= x.Start && match.Index < x.End))
-                    continue;
                 string detail = NormalizeDetail(match.Groups["detail"].Value);
+                if (Regex.IsMatch(detail, @"\b(?:of those|of these|of that kind of)\b",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) &&
+                    hasAntecedent)
+                    continue;
                 // Copy language can follow the word "token", not precede it:
                 // "Create a token that's a copy of target creature."
                 int after = match.Index + match.Length;
-                string continuation = card.Oracle.Substring(after,
-                    Math.Min(100, card.Oracle.Length - after));
+                string continuation = effectiveOracle.Substring(after,
+                    Math.Min(100, effectiveOracle.Length - after));
                 bool copyAfterToken = Regex.IsMatch(continuation,
                     @"^\s+(?:(?:that(?:'s| is)|which is)\s+)?a\s+copy\b",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -152,6 +182,7 @@ public static class NativeDeckRequiredTokens
                 bool uncertain = copyAfterToken ||
                     name.StartsWith("Unidentified", StringComparison.OrdinalIgnoreCase) ||
                     name == "Copy token";
+                if (!uncertain) hasAntecedent = true;
                 string? pt = Stats.Match(detail) is { Success: true } stats
                     ? stats.Groups["pt"].Value : null;
                 // Group different quantities of the same token together,
