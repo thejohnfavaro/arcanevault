@@ -12,12 +12,20 @@ public static class NativeDeckRequiredTokens
 {
     public sealed record CardOracle(string Name, string Oracle, int Quantity = 1);
     public sealed record TokenNeed(string Name, string Description,
-        IReadOnlyList<string> CreatedBy, bool NeedsReview = false);
+        IReadOnlyList<string> CreatedBy, bool NeedsReview = false,
+        string ReviewReason = "");
 
     // Capture the whole description before the token word. The prefix is
     // deliberately parsed separately: token quantity is not token identity.
     private static readonly Regex Creation = new(
         @"\bcreat(?:e|es)\s+(?<detail>[^.;\r\n]{0,240}?)\btokens?\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // Myriad creates temporary copies. Those do not have a fixed physical
+    // token identity and are deliberately excluded from the required-token kit.
+    // Only suppress the reminder itself, not other creation abilities on the card.
+    private static readonly Regex MyriadReminder = new(
+        @"\bmyriad\s*\([^)]*\)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex Known = new(
@@ -118,31 +126,52 @@ public static class NativeDeckRequiredTokens
     public static IReadOnlyList<TokenNeed> Analyze(IEnumerable<CardOracle> cards)
     {
         ArgumentNullException.ThrowIfNull(cards);
-        var tokens = new Dictionary<string, (string Description, HashSet<string> Sources, bool Review)>(
+        var tokens = new Dictionary<string, (string Description, HashSet<string> Sources, string Reason)>(
             StringComparer.OrdinalIgnoreCase);
         foreach (var card in cards)
         {
             if (card.Quantity <= 0 || string.IsNullOrWhiteSpace(card.Name) ||
                 string.IsNullOrWhiteSpace(card.Oracle)) continue;
-            // Split into sentences so a token from a later unrelated ability is
-            // not attributed to the wrong creation instruction.
+            var myriadRanges = MyriadReminder.Matches(card.Oracle).Cast<Match>()
+                .Select(x => (Start: x.Index, End: x.Index + x.Length)).ToArray();
             foreach (Match match in Creation.Matches(card.Oracle))
             {
+                if (myriadRanges.Any(x => match.Index >= x.Start && match.Index < x.End))
+                    continue;
                 string detail = NormalizeDetail(match.Groups["detail"].Value);
-                string name = DetermineName(detail, out bool uncertain);
+                // Copy language can follow the word "token", not precede it:
+                // "Create a token that's a copy of target creature."
+                int after = match.Index + match.Length;
+                string continuation = card.Oracle.Substring(after,
+                    Math.Min(100, card.Oracle.Length - after));
+                bool copyAfterToken = Regex.IsMatch(continuation,
+                    @"^\s+(?:(?:that(?:'s| is)|which is)\s+)?a\s+copy\b",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                string name = copyAfterToken ? "Copy token" :
+                    DetermineName(detail, out _);
+                bool uncertain = copyAfterToken ||
+                    name.StartsWith("Unidentified", StringComparison.OrdinalIgnoreCase) ||
+                    name == "Copy token";
                 string? pt = Stats.Match(detail) is { Success: true } stats
                     ? stats.Groups["pt"].Value : null;
                 // Group different quantities of the same token together,
                 // but distinguish differing characteristics like 1/1 and 4/4.
                 string description = detail.Length > 0 ? detail : "Token";
                 string key = name + "|" + (pt ?? "") + "|" + detail.ToLowerInvariant();
-                bool needsReview = uncertain ||
-                    detail.Contains("chosen", StringComparison.OrdinalIgnoreCase) ||
-                    detail.Contains("where", StringComparison.OrdinalIgnoreCase);
+                string reason = name == "Copy token"
+                    ? "Copies another object; no single token design represents every possible copy."
+                    : detail.Contains("of those", StringComparison.OrdinalIgnoreCase)
+                        ? "This effect refers to tokens from another instruction; inspect the creating card to identify them."
+                    : name.StartsWith("Unidentified", StringComparison.OrdinalIgnoreCase)
+                        ? "The token type is not specified in this instruction; inspect the creating card."
+                    : detail.Contains("chosen", StringComparison.OrdinalIgnoreCase) ||
+                      detail.Contains("where", StringComparison.OrdinalIgnoreCase)
+                        ? "Token characteristics may depend on a choice or the game state."
+                    : uncertain ? "Token identity could not be confirmed from this instruction." : "";
 
                 if (!tokens.TryGetValue(key, out var existing))
                     existing = (description,
-                        new HashSet<string>(StringComparer.OrdinalIgnoreCase), needsReview);
+                        new HashSet<string>(StringComparer.OrdinalIgnoreCase), reason);
                 existing.Sources.Add(card.Name.Trim());
                 tokens[key] = existing;
             }
@@ -150,7 +179,7 @@ public static class NativeDeckRequiredTokens
         return tokens.Select(x => new TokenNeed(
                 x.Key.Split('|')[0], x.Value.Description,
                 x.Value.Sources.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
-                x.Value.Review))
+                x.Value.Reason.Length > 0, x.Value.Reason))
             .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Description, StringComparer.OrdinalIgnoreCase)
             .ToArray();
