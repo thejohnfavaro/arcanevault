@@ -31,13 +31,42 @@ internal static class NativeDeckRequiredTokensChecks
         Must(tokens.All(x => !x.NeedsReview),
             "ordinary named tokens should not need manual review");
 
+        var uncommon = NativeDeckRequiredTokens.Analyze(new[]
+        {
+            new NativeDeckRequiredTokens.CardOracle("Type-03 Borg Vessel",
+                "Whenever you cast a spell, create a 1/1 colorless Borg artifact creature token."),
+            new NativeDeckRequiredTokens.CardOracle("Locutus of Borg",
+                "Whenever this creature deals combat damage to a player, create a 1/1 colorless Borg artifact creature token."),
+            new NativeDeckRequiredTokens.CardOracle("Borg Cube",
+                "Create X 1/1 colorless Borg artifact creature tokens, where X is the number of nonartifact creatures destroyed this way."),
+            new NativeDeckRequiredTokens.CardOracle("Dinosaur Maker",
+                "Create a 3/3 green Dinosaur creature token."),
+            new NativeDeckRequiredTokens.CardOracle("Mite Maker",
+                "Create two 1/1 colorless Phyrexian Mite artifact creature tokens."),
+            new NativeDeckRequiredTokens.CardOracle("Bigger Borg",
+                "Create a 4/4 colorless Borg artifact creature token.")
+        });
+        var borg = uncommon.Where(x => x.Name == "Borg").ToArray();
+        Must(borg.Length == 2, "different Borg P/T must remain distinct");
+        Must(borg.Single(x => x.Description.Contains("1/1")).CreatedBy.Count == 3,
+            "Borg producers with different quantities must deduplicate");
+        Must(borg.All(x => !x.NeedsReview), "explicit Borg identity should not be uncertain");
+        Must(uncommon.Any(x => x.Name == "Dinosaur" && !x.NeedsReview),
+            "unlisted creature subtype must be inferred");
+        Must(uncommon.Any(x => x.Name == "Phyrexian Mite"),
+            "multiword creature subtypes must be preserved");
+        Must(uncommon.All(x => x.Name != "Other token"),
+            "vague Other token label must not occur");
+
         var unknown = NativeDeckRequiredTokens.Analyze(new[]
         {
-            new NativeDeckRequiredTokens.CardOracle("Unusual",
-                "Create a 3/3 green Dinosaur creature token.")
+            new NativeDeckRequiredTokens.CardOracle("Unknown effect",
+                "Create a token.")
         });
-        Must(unknown.Count == 1 && unknown[0].NeedsReview,
-            "unrecognized token types must be marked for review");
+        Must(unknown.Count == 1 &&
+             unknown[0].Name.StartsWith("Unidentified", StringComparison.Ordinal) &&
+             unknown[0].NeedsReview,
+            "genuinely unidentified tokens need an explicit review label");
         Must(NativeDeckRequiredTokens.Analyze(Array.Empty<NativeDeckRequiredTokens.CardOracle>()).Count == 0,
             "empty deck should have no token requirements");
     }

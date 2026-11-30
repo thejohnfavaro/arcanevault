@@ -14,10 +14,10 @@ public static class NativeDeckRequiredTokens
     public sealed record TokenNeed(string Name, string Description,
         IReadOnlyList<string> CreatedBy, bool NeedsReview = false);
 
-    // Typical Oracle forms: "create a 1/1 colorless Thopter artifact creature
-    // token with flying", "create two Treasure tokens", and quoted named tokens.
+    // Capture the whole description before the token word. The prefix is
+    // deliberately parsed separately: token quantity is not token identity.
     private static readonly Regex Creation = new(
-        @"\bcreat(?:e|es)\s+(?:(?:up to|that many|twice|X|a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|a number of|X plus one)\s+)*(?<detail>[^.;\r\n]{0,180}?)\btokens?\b",
+        @"\bcreat(?:e|es)\s+(?<detail>[^.;\r\n]{0,240}?)\btokens?\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex Known = new(
@@ -27,6 +27,62 @@ public static class NativeDeckRequiredTokens
     private static readonly Regex Stats = new(
         @"\b(?<pt>\d+/\d+|X/X)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // Preserve creature subtypes from the Oracle sentence, even when they
+    // are new and are not in the app's known-token list (e.g. Borg).
+    // A subtype normally appears immediately before "artifact creature" or
+    // "creature". Multiword capitalized types such as "Phyrexian Mite" work.
+    private static readonly Regex CreatureType = new(
+        @"\b(?<type>(?:[A-Z][a-zA-Z'\-]*\s+){0,2}[A-Z][a-zA-Z'\-]*)\s+(?:artifact\s+)?creature\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex Quantity = new(
+        @"^(?:(?:up to|that many|a number of|X plus one|one|two|three|four|five|six|seven|eight|nine|ten|a|an|X|\d+)\s+)+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static string NormalizeDetail(string detail) =>
+        Regex.Replace(Quantity.Replace(detail.Trim(), ""), @"\s+", " ").Trim();
+
+    private static string DetermineName(string detail, out bool uncertain)
+    {
+        // Copy-token shapes require specific source context, not a made-up
+        // creature type. Keep an explicit manual-review label.
+        if (Regex.IsMatch(detail, @"\b(?:copy|copies|duplicate)\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            uncertain = true;
+            return "Copy token";
+        }
+
+        var subtype = CreatureType.Match(detail);
+        if (subtype.Success)
+        {
+            string name = subtype.Groups["type"].Value.Trim();
+            // Oracle capitalizes creature subtypes. Avoid using generic
+            // descriptive words as a creature type if no subtype is present.
+            if (!new[] { "Artifact", "Colorless", "White", "Blue", "Black",
+                    "Red", "Green", "Legendary", "Tapped" }
+                .Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                uncertain = false;
+                return name;
+            }
+        }
+
+        var known = Known.Matches(detail).Cast<Match>().LastOrDefault();
+        if (known is not null)
+        {
+            uncertain = false;
+            return known.Groups["type"].Value;
+        }
+
+        // If the type cannot be inferred, retain meaningful text in the
+        // label rather than showing several indistinguishable "Other token"s.
+        uncertain = true;
+        return detail.Length > 0
+            ? "Unidentified: " + (detail.Length > 72 ? detail[..72] + "…" : detail)
+            : "Unidentified token";
+    }
 
     /// <summary>
     /// Resolve deck card names against a previously synchronized local catalog.
@@ -72,25 +128,18 @@ public static class NativeDeckRequiredTokens
             // not attributed to the wrong creation instruction.
             foreach (Match match in Creation.Matches(card.Oracle))
             {
-                string detail = Regex.Replace(match.Groups["detail"].Value,
-                    @"\s+", " ").Trim();
-                bool copy = Regex.IsMatch(detail,
-                    @"\b(?:copy|copies|duplicate|except)\b",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                var known = Known.Matches(detail).Cast<Match>().LastOrDefault();
-                string name = copy ? "Copy token" :
-                    known is null ? "Other token" :
-                    known.Groups["type"].Value;
+                string detail = NormalizeDetail(match.Groups["detail"].Value);
+                string name = DetermineName(detail, out bool uncertain);
                 string? pt = Stats.Match(detail) is { Success: true } stats
                     ? stats.Groups["pt"].Value : null;
-                // Different power/toughness and qualifiers may be distinct token
-                // cards; avoid collapsing e.g. 1/1 and 4/4 Constructs.
+                // Group different quantities of the same token together,
+                // but distinguish differing characteristics like 1/1 and 4/4.
                 string description = detail.Length > 0 ? detail : "Token";
-                string key = name + "|" + (pt ?? "") + "|" +
-                    (copy ? "copy" : detail.ToLowerInvariant());
-                bool needsReview = copy || known is null ||
+                string key = name + "|" + (pt ?? "") + "|" + detail.ToLowerInvariant();
+                bool needsReview = uncertain ||
                     detail.Contains("chosen", StringComparison.OrdinalIgnoreCase) ||
                     detail.Contains("where", StringComparison.OrdinalIgnoreCase);
+
                 if (!tokens.TryGetValue(key, out var existing))
                     existing = (description,
                         new HashSet<string>(StringComparer.OrdinalIgnoreCase), needsReview);
