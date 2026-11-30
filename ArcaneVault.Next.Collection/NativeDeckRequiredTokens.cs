@@ -139,7 +139,19 @@ public static class NativeDeckRequiredTokens
                 if (myriadRanges.Any(x => match.Index >= x.Start && match.Index < x.End))
                     continue;
                 string detail = NormalizeDetail(match.Groups["detail"].Value);
-                string name = DetermineName(detail, out bool uncertain);
+                // Copy language can follow the word "token", not precede it:
+                // "Create a token that's a copy of target creature."
+                int after = match.Index + match.Length;
+                string continuation = card.Oracle.Substring(after,
+                    Math.Min(100, card.Oracle.Length - after));
+                bool copyAfterToken = Regex.IsMatch(continuation,
+                    @"^\s+(?:(?:that(?:'s| is)|which is)\s+)?a\s+copy\b",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                string name = copyAfterToken ? "Copy token" :
+                    DetermineName(detail, out _);
+                bool uncertain = copyAfterToken ||
+                    name.StartsWith("Unidentified", StringComparison.OrdinalIgnoreCase) ||
+                    name == "Copy token";
                 string? pt = Stats.Match(detail) is { Success: true } stats
                     ? stats.Groups["pt"].Value : null;
                 // Group different quantities of the same token together,
