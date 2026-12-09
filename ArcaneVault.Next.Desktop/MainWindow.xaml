@@ -776,6 +776,7 @@
                         Style="{StaticResource VaultNavPrimary}"
                         ToolTip="Download or refresh official Scryfall bulk printing data"
                         Margin="0,0,0,5"/>
+                        <Button x:Name="MarketPriceButton" Content="Sync MTGJSON Market Prices" Click="OnMarketPriceClicked" Style="{StaticResource VaultNavPrimary}" Margin="0,0,0,5"/>
                         <Button x:Name="CancelCatalogButton"
                         Content="×   Cancel Catalog Sync"
                         Click="OnCancelCatalogClicked" IsEnabled="False"
