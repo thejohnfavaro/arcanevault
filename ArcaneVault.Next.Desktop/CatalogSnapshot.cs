@@ -20,6 +20,7 @@ public sealed class CatalogSnapshot : IDisposable
             ? "" : Rarity.ToUpperInvariant();
 
         // Name-level bookmark only, never a printing or ownership claim.
+        public string MarketPrintingId { get; init; } = "";
         public bool IsShortlisted { get; init; }
         public string ShortlistStar => IsShortlisted ? "★" : "☆";
         public string ShortlistTooltip => IsShortlisted
@@ -159,7 +160,7 @@ public sealed class CatalogSnapshot : IDisposable
             counts?.VerifiedPhysical ?? 0, counts?.Arena ?? 0,
             counts?.UnresolvedName ?? 0, image, roles, arenaPresentation, rarity,
             counts?.Proxy ?? 0,
-            HasPrintingBackArtwork && !reader.IsDBNull(10) ? reader.GetString(10) : "");
+            HasPrintingBackArtwork && !reader.IsDBNull(10) ? reader.GetString(10) : "") { MarketPrintingId = IsPaper(reader) ? reader.GetString(0) : "" };
     }
 
     private static bool IsPaper(SqliteDataReader reader)

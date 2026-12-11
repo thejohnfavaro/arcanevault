@@ -12,6 +12,32 @@ public static class NativeMarketFeed
     private static readonly string[] Markets = ["tcgplayer","cardkingdom","cardmarket"];
     private static readonly string[] Finishes = ["normal","foil","etched"];
     private sealed record Quote(decimal Value,string Date);
+    public sealed record HistoryRow(string Day,string Market,string Currency,decimal Total,int PricedRows,int TotalRows);
+    private static readonly SemaphoreSlim Gate=new(1,1);
+    private static readonly object CacheLock=new();
+    private static DateTime CachedWrite;
+    private static Dictionary<string,Dictionary<string,Dictionary<string,Quote>>>? CachedQuotes;
+    public static string Folder => Path.Combine(NativeWorkspace.RootDirectory,"market-prices");
+    public static bool Automatic => !File.Exists(Path.Combine(Folder,"automatic-disabled"));
+    public static void SetAutomatic(bool enabled){Directory.CreateDirectory(Folder);string path=Path.Combine(Folder,"automatic-disabled");if(enabled)File.Delete(path);else File.WriteAllText(path,"disabled");}
+    public static bool Due => !File.Exists(Path.Combine(Folder,"market-quotes.json")) || DateTime.UtcNow-File.GetLastWriteTimeUtc(Path.Combine(Folder,"market-quotes.json"))>=TimeSpan.FromHours(24);
+    public static string Detail(string id){
+        if(!Guid.TryParse(id,out _))return "Market prices unavailable for this printing";
+        try{lock(CacheLock){string path=Path.Combine(Folder,"market-quotes.json");if(!File.Exists(path))return "Sync MTGJSON market prices to compare quotes";var stamp=File.GetLastWriteTimeUtc(path);
+            if(CachedQuotes is null||CachedWrite!=stamp){using var doc=JsonDocument.Parse(File.ReadAllText(path));CachedQuotes=doc.RootElement.GetProperty("quotes").Deserialize<Dictionary<string,Dictionary<string,Dictionary<string,Quote>>>>();CachedWrite=stamp;}
+            if(CachedQuotes is null||!CachedQuotes.TryGetValue(id.ToLowerInvariant(),out var printing))return "No cached market prices for this printing";
+            return string.Join("\n",printing.SelectMany(m=>m.Value.Select(f=>$"{m.Key} · {f.Key}: {(m.Key=="cardmarket"?"EUR":"USD")} {f.Value.Value:N2} · {f.Value.Date}")));
+        }}catch{return "Market quotes unavailable";}
+    }
+    public static IReadOnlyList<HistoryRow> History(string folder){try{return JsonSerializer.Deserialize<List<HistoryRow>>(File.ReadAllText(Path.Combine(folder,"history.json")))??new();}catch{return Array.Empty<HistoryRow>();}}
+    private static void Save(string path,string json){var tmp=path+".tmp";File.WriteAllText(tmp,json);File.Move(tmp,path,true);}
+    private static void RecordHistory(string folder,Dictionary<string,Dictionary<string,Dictionary<string,Quote>>> quotes){
+        if(!File.Exists(NativeWorkspace.DefaultPath))return;
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=NativeWorkspace.DefaultPath,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());db.Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT print_id,finish,qty FROM physical_lines WHERE qty>0";using var reader=cmd.ExecuteReader();
+        var totals=Markets.ToDictionary(x=>x,x=>0m);var counts=Markets.ToDictionary(x=>x,x=>0);int rows=0;
+        while(reader.Read()){rows++;string id=reader.GetString(0).ToLowerInvariant(),finish=reader.GetString(1).ToLowerInvariant();if(finish=="nonfoil")finish="normal";if(!quotes.TryGetValue(id,out var printing))continue;foreach(var market in Markets)if(printing.TryGetValue(market,out var prices)&&prices.TryGetValue(finish,out var quote)){totals[market]+=quote.Value*reader.GetInt64(2);counts[market]++;}}
+        string day=DateTime.UtcNow.ToString("yyyy-MM-dd");var fresh=Markets.Where(x=>counts[x]>0).Select(x=>new HistoryRow(day,x,x=="cardmarket"?"EUR":"USD",totals[x],counts[x],rows));Save(Path.Combine(folder,"history.json"),JsonSerializer.Serialize(fresh.Concat(History(folder).Where(x=>x.Day!=day)).Take(270)));
+    }
     private static async Task<JsonDocument> Download(string file)
     {
         using var request=new HttpRequestMessage(HttpMethod.Get,"https://mtgjson.com/api/v5/"+file+".json.gz");
@@ -28,14 +54,17 @@ public static class NativeMarketFeed
     }
     public static async Task<string> SyncAsync(string folder,string catalogPath)
     {
+        if(!await Gate.WaitAsync(0))return "Market refresh already running.";
+        try{
         Directory.CreateDirectory(folder);
+        var watch=System.Diagnostics.Stopwatch.StartNew();
         return await Task.Run(async () =>
         {
             var wanted=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using(var db=new SqliteConnection(new SqliteConnectionStringBuilder {DataSource=catalogPath,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString()))
             {
                 db.Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT print_id FROM variants WHERE digital=0";
-                using var reader=cmd.ExecuteReader();while(reader.Read())if(!reader.IsDBNull(0))wanted.Add(reader.GetString(0));
+                using var reader=cmd.ExecuteReader();while(reader.Read())if(!reader.IsDBNull(0))wanted.Add(reader.GetString(0).ToLowerInvariant());
             }
             if(wanted.Count==0)throw new InvalidDataException("Sync the local card catalog once before market pricing.");
             var mapPath=Path.Combine(folder,"identifiers.json");
@@ -47,7 +76,7 @@ public static class NativeMarketFeed
                 foreach(var entry in ids.RootElement.GetProperty("data").EnumerateObject())
                 {
                     if(!Get(entry.Value,"identifiers",out var identifiers)||!Get(identifiers,"scryfallId",out var raw)||raw.ValueKind!=JsonValueKind.String)continue;
-                    string id=raw.GetString()!;
+                    string id=raw.GetString()!.ToLowerInvariant();
                     if(!missing.Contains(id))continue;
                     if(!map.TryAdd(id,entry.Name)&&map[id]!=entry.Name)map[id]="AMBIGUOUS";
                 }
@@ -78,10 +107,11 @@ public static class NativeMarketFeed
                 if(printing.Count>0)quotes[id]=printing;
             }
             if(quotes.Count==0)throw new InvalidDataException("No matching market quotes; previous snapshot preserved.");
-            static void Save(string path,string json){var tmp=path+".tmp";File.WriteAllText(tmp,json);File.Move(tmp,path,true);}
             Save(mapPath,JsonSerializer.Serialize(map));
             Save(Path.Combine(folder,"market-quotes.json"),JsonSerializer.Serialize(new {updatedAt=DateTimeOffset.UtcNow,quotes}));
-            return $"Market snapshot saved: {quotes.Count:N0} matched printings. "+string.Join(" • ",counts.Select(x=>$"{x.Key}: {x.Value:N0}"));
+            string warning="";try{RecordHistory(folder,quotes);}catch(Exception ex){warning=" • Valuation history unavailable: "+ex.Message;}
+            return $"Market snapshot saved: {quotes.Count:N0} matched printings in {watch.Elapsed.TotalSeconds:N1}s. "+string.Join(" • ",counts.Select(x=>$"{x.Key}: {x.Value:N0}"))+warning;
         });
+        }finally{Gate.Release();}
     }
 }

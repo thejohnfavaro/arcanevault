@@ -777,6 +777,8 @@
                         ToolTip="Download or refresh official Scryfall bulk printing data"
                         Margin="0,0,0,5"/>
                         <Button x:Name="MarketPriceButton" Content="Sync MTGJSON Market Prices" Click="OnMarketPriceClicked" Style="{StaticResource VaultNavPrimary}" Margin="0,0,0,5"/>
+                        <Button x:Name="MarketAutoButton" Content="Automatic market refresh" Click="OnMarketAutoClicked" Style="{StaticResource VaultNavButtonDepth}" Margin="0,0,0,5"/>
+                        <Button Content="Marketplace valuation history" Click="OnMarketHistoryClicked" Style="{StaticResource VaultNavButtonDepth}" Margin="0,0,0,5"/>
                         <Button x:Name="CancelCatalogButton"
                         Content="×   Cancel Catalog Sync"
                         Click="OnCancelCatalogClicked" IsEnabled="False"
@@ -1309,6 +1311,7 @@
                                 <TextBlock x:Name="InspectorOwnership" Margin="0,6,0,0"
                                            FontSize="11" TextWrapping="Wrap"
                                            Foreground="{DynamicResource VaultMuted}"/>
+                                <TextBlock x:Name="InspectorMarketPrices" Margin="0,6,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource VaultMuted}"/>
                                 <TextBlock x:Name="InspectorType" Margin="0,10,0,0"
                                            FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"
                                            Foreground="{DynamicResource VaultText}"/>

@@ -304,10 +304,11 @@ public partial class MainWindow : Window
         // A new real workspace must never appear populated with demo entries.
         SetCatalogResults(Array.Empty<object>());
         FilterStatus.Text = "No catalog selected · No sample cards are owned";
-        Loaded += async (_, _) => await InitializeNativeAsync();
+        Loaded += async (_, _) => { await InitializeNativeAsync(); if(!closing) StartMarketTimer(); };
         Closed += (_, _) =>
         {
             closing = true;
+            StopMarketTimer();
             wirelessPeer.Dispose();
             _ = UsbPeerBridge.CloseAsync(activeUsbBridge);
             inspectorRequestVersion++;

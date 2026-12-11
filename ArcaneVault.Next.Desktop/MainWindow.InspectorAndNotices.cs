@@ -181,6 +181,8 @@ public partial class MainWindow
             ? "Arena available · one per card name"
             : $"{selected.SetCode.ToUpperInvariant()}  #{selected.CollectorNumber}  ·  {selected.RarityLabel}";
         InspectorOwnership.Text = selected.OwnershipLabel;
+        InspectorMarketPrices.Text = selected.ArenaPresentation ? "" : "Checking cached market prices…";
+        if (!selected.ArenaPresentation) _ = LoadInspectorMarketPricesAsync(selected.MarketPrintingId, version);
         InspectorType.Text = "Loading card details…";
         InspectorIdentityIcons.ItemsSource = null;
         InspectorManaCost.Value = "";
