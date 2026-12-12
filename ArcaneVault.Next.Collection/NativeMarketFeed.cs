@@ -38,6 +38,34 @@ public static class NativeMarketFeed
         while(reader.Read()){rows++;string id=reader.GetString(0).ToLowerInvariant(),finish=reader.GetString(1).ToLowerInvariant();if(finish=="nonfoil")finish="normal";if(!quotes.TryGetValue(id,out var printing))continue;foreach(var market in Markets)if(printing.TryGetValue(market,out var prices)&&prices.TryGetValue(finish,out var quote)){totals[market]+=quote.Value*reader.GetInt64(2);counts[market]++;}}
         string day=DateTime.UtcNow.ToString("yyyy-MM-dd");var fresh=Markets.Where(x=>counts[x]>0).Select(x=>new HistoryRow(day,x,x=="cardmarket"?"EUR":"USD",totals[x],counts[x],rows));Save(Path.Combine(folder,"history.json"),JsonSerializer.Serialize(fresh.Concat(History(folder).Where(x=>x.Day!=day)).Take(270)));
     }
+    public static IReadOnlyDictionary<string,decimal> DeckPriceIndex(string catalogPath,string market)
+    {
+        if(!Markets.Contains(market))throw new ArgumentException("Unknown marketplace");
+        Dictionary<string,Dictionary<string,Dictionary<string,Quote>>>? snapshot;
+        lock(CacheLock){
+            string path=Path.Combine(Folder,"market-quotes.json");
+            if(!File.Exists(path))return new Dictionary<string,decimal>();
+            var stamp=File.GetLastWriteTimeUtc(path);
+            if(CachedQuotes is null||CachedWrite!=stamp){
+                using var doc=JsonDocument.Parse(File.ReadAllText(path));
+                CachedQuotes=doc.RootElement.GetProperty("quotes").Deserialize<Dictionary<string,Dictionary<string,Dictionary<string,Quote>>>>();
+                CachedWrite=stamp;
+            }
+            snapshot=CachedQuotes;
+        }
+        var result=new Dictionary<string,decimal>(StringComparer.OrdinalIgnoreCase);
+        if(snapshot is null||!File.Exists(catalogPath))return result;
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=catalogPath,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());
+        db.Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT print_id,name,games FROM variants WHERE digital=0";
+        using var reader=cmd.ExecuteReader();
+        while(reader.Read()){
+            if(reader.IsDBNull(2)||!reader.GetString(2).Split(',').Contains("paper",StringComparer.OrdinalIgnoreCase))continue;
+            string id=reader.GetString(0).ToLowerInvariant(),name=reader.GetString(1);
+            if(!snapshot.TryGetValue(id,out var printing)||!printing.TryGetValue(market,out var finishes)||!finishes.TryGetValue("normal",out var quote)||quote.Value<=0)continue;
+            if(!result.TryGetValue(name,out var previous)||quote.Value<previous)result[name]=quote.Value;
+        }
+        return result;
+    }
     private static async Task<JsonDocument> Download(string file)
     {
         using var request=new HttpRequestMessage(HttpMethod.Get,"https://mtgjson.com/api/v5/"+file+".json.gz");

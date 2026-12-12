@@ -678,6 +678,13 @@
                                         <TextBlock Text="COMMAND ZONE &amp; MAINBOARD"
                                                    Style="{StaticResource VaultEyebrow}"
                                                    Margin="0,2,0,6"/>
+                                        <TextBlock Text="DECK REPLACEMENT VALUE" FontSize="11" Margin="0,8,0,3" Foreground="{DynamicResource VaultMuted}"/>
+                                        <ComboBox x:Name="DeckMarketPicker" SelectedIndex="0" SelectionChanged="OnDeckMarketChanged" Margin="0,0,0,5">
+                                            <ComboBoxItem Content="TCGplayer (USD)"/>
+                                            <ComboBoxItem Content="Card Kingdom (USD)"/>
+                                            <ComboBoxItem Content="Cardmarket (EUR)"/>
+                                        </ComboBox>
+                                        <TextBlock x:Name="DeckMarketSummary" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{DynamicResource VaultText}"/>
                                         <ListBox x:Name="DeckInspectorCardsList"
                                                  Height="152" MinHeight="70"
                                                  SelectionChanged="OnDeckInspectorCardSelected"
@@ -707,6 +714,7 @@
                                                    Foreground="{DynamicResource VaultText}"
                                                    TextWrapping="Wrap" Margin="0,12,0,8"
                                                    Text="Choose a card to inspect"/>
+                                        <TextBlock x:Name="DeckMarketCardPrice" TextWrapping="Wrap" Foreground="{DynamicResource VaultMuted}"/>
                                         <TextBlock x:Name="DeckInspectorCardAvailability"
                                                    FontSize="11" TextWrapping="Wrap"
                                                    Foreground="{DynamicResource VaultMuted}"

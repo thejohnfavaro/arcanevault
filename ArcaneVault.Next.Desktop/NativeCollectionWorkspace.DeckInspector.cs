@@ -15,6 +15,8 @@ namespace ArcaneVault.Next.Desktop;
 public partial class NativeCollectionWorkspace
 {
     private int deckInspectVersion;
+    private int deckPriceVersion;
+    private NativeDeckMarketValuation.Result? deckPriceResult;
     private NativeDeckEditing.DeckRow? inspectedSavedDeck;
     // View-only projection: the commander is stored in the deck's separate
     // leader slot and must never be injected into MainboardText.
@@ -144,6 +146,8 @@ public partial class NativeCollectionWorkspace
     private void ShowDeckInspector(NativeDeckEditing.DeckRow? deck)
     {
         ++deckInspectVersion;
+        ++deckPriceVersion;
+        deckPriceResult=null;
         inspectedSavedDeck = deck;
         inspectedDeckCard = null;
         if (DeckInspectorPanel is null) return;
@@ -159,6 +163,8 @@ public partial class NativeCollectionWorkspace
         DeckInspectorCoverageSummary.Text = "";
         DeckInspectorCoverageGaps.Text = "";
         DeckInspectorCardAvailability.Text = "";
+        DeckMarketSummary.Text="";
+        DeckMarketCardPrice.Text="";
 
         if (deck is null)
         {
@@ -213,11 +219,13 @@ public partial class NativeCollectionWorkspace
         if (displayRows.Count > 0)
             DeckInspectorCardsList.SelectedIndex = 0;
         UpdateDeckInspectorCoverage();
+        _=RefreshDeckMarketAsync();
     }
 
     private void OnHideDeckInspectorClicked(object sender, RoutedEventArgs e)
     {
         ++deckInspectVersion;
+        ++deckPriceVersion;
         inspectedSavedDeck = null;
         inspectedDeckCard = null;
         DeckInspectorPanel.Visibility = Visibility.Collapsed;
@@ -243,6 +251,7 @@ public partial class NativeCollectionWorkspace
             ? $"Commander · {selected.Name}"
             : $"{selected.Quantity} × {selected.Name}";
         UpdateDeckInspectorCardAvailability();
+        DeckMarketCardPrice.Text=deckPriceResult?.UnitLabel(selected.Name)??"";
         DeckInspectorStatus.Text =
             "Loading local catalog rules · saved deck and inventory are unchanged.";
         if (string.IsNullOrWhiteSpace(catalogPath))
@@ -324,6 +333,28 @@ public partial class NativeCollectionWorkspace
                 : "Read-only card identity · illustration is not verification of your owned printing.");
     }
 
+    private async void OnDeckMarketChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(DeckMarketPicker is null||DeckMarketSummary is null||!ReferenceEquals(e.OriginalSource,DeckMarketPicker))return;
+        await RefreshDeckMarketAsync();
+    }
+    private async Task RefreshDeckMarketAsync()
+    {
+        var deck=inspectedSavedDeck;int request=++deckPriceVersion;
+        deckPriceResult=null;DeckMarketCardPrice.Text="";
+        if(deck is null||!deck.Editable){DeckMarketSummary.Text="";return;}
+        if(NativeDeckMarketValuation.IsArena(deck.Format)){DeckMarketSummary.Text="Paper pricing is unavailable for Arena decks.";return;}
+        string market=DeckMarketPicker.SelectedIndex switch {1=>"cardkingdom",2=>"cardmarket",_=>"tcgplayer"};
+        if(string.IsNullOrWhiteSpace(catalogPath)){DeckMarketSummary.Text="Sync the local card catalog first.";return;}
+        string path=catalogPath;var ownership=backup;
+        DeckMarketSummary.Text="Reading cached market prices…";
+        try{
+            var result=await Task.Run(()=>NativeDeckMarketValuation.Calculate(deck.MainboardText,deck.Commander,deck.Format,ownership,market,NativeMarketFeed.DeckPriceIndex(path,market)));
+            if(closing||request!=deckPriceVersion||!ReferenceEquals(deck,inspectedSavedDeck))return;
+            deckPriceResult=result;DeckMarketSummary.Text=result.Summary;
+            DeckMarketCardPrice.Text=inspectedDeckCard is null?"":result.UnitLabel(inspectedDeckCard.Name);
+        }catch(Exception){if(!closing&&request==deckPriceVersion)DeckMarketSummary.Text="Market prices unavailable. Refresh MTGJSON from Data & Sync.";}
+    }
     private void OnDeckInspectorCardDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is not FrameworkElement
